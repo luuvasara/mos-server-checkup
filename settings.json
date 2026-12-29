@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "interval_minutes": 10,
+  "disks": true,
+  "pools": true,
+  "fill_percent": 90,
+  "containers": true,
+  "jobs": true,
+  "ups": true,
+  "space": true,
+  "configuration": true,
+  "ignore": []
+}

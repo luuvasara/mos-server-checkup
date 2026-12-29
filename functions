@@ -1,0 +1,24 @@
+#!/bin/bash
+# Functions MOS calls for the Server Checkup plugin.
+# MOS starts plugins at boot with a short PATH; the programs are named in full.
+
+# The root file system is in memory: put the check into cron again at each boot.
+mos_start() {
+	/usr/bin/plugins/mos-server-checkup schedule
+}
+
+install() {
+	/usr/bin/plugins/mos-server-checkup schedule
+}
+
+# The new program is in place: end the old guard, then schedule and start anew.
+plugin_update() {
+	/usr/bin/plugins/mos-server-checkup stop-guard
+	sleep 1
+	/usr/bin/plugins/mos-server-checkup schedule
+}
+
+# The cron job, the guard and what is in memory are removed.
+uninstall() {
+	/usr/bin/plugins/mos-server-checkup remove
+}
