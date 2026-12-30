@@ -2,7 +2,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -10,9 +9,9 @@ import (
 	"strings"
 )
 
-// sshKeysPage is the page of a plugin that manages SSH keys. Empty until there is
-// a published one to name; the fix then names it too.
-const sshKeysPage = ""
+// Our plugin that manages SSH keys, and its page in MOS. It is named only where
+// it is installed, as that page exists only there.
+const sshPlugin, sshKeysPage = "ssh-access", "/plugins/ssh-access"
 
 func init() {
 	register(Rule{
@@ -20,7 +19,7 @@ func init() {
 		Title:  "SSH login works by password only",
 		Why:    "A password can be tried again and again from any machine that reaches the server; a key cannot be guessed that way.",
 		Fix:    "MOS has no page for SSH keys: add your public key to /root/.ssh/authorized_keys in a terminal (MOS keeps it on the boot stick), check that it logs in, then switch password login off. Or switch SSH off if unused.",
-		Link:   cmp.Or(sshKeysPage, "/mosSettings/networkServices"),
+		Link:   "/mosSettings/networkServices",
 		Source: "https://infosec.mozilla.org/guidelines/openssh",
 		Find: func(ctx context.Context) ([]Found, error) {
 			on, err := running("sshd")
@@ -44,7 +43,12 @@ func init() {
 					return nil, nil
 				}
 			}
-			return []Found{{What: "root can log in over SSH with a password, and no key is set up."}}, nil
+			f := Found{What: "root can log in over SSH with a password, and no key is set up."}
+			if _, err := read(pluginsDir + "/" + sshPlugin + "/template.json"); err == nil {
+				f.Link = sshKeysPage
+				f.Do = "Open SSH Access: add your public key there, check that it logs in, then switch password login off. Or switch SSH off if unused."
+			}
+			return []Found{f}, nil
 		},
 		Tests: []Case{
 			{Name: "password, no key", Files: map[string]string{"proc/1/comm": "init", "proc/1/ns/mnt": "", "proc/8/comm": "sshd", "proc/8/ns/mnt": ""},

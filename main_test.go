@@ -25,6 +25,7 @@ type box struct {
 	refuse bool
 	calls  []string
 	up     time.Duration
+	web    *web // what the network answers; nothing is published unless a test says so
 }
 
 type answerOf struct {
@@ -42,13 +43,15 @@ func newBox(t *testing.T) *box {
 		old = append(old, *k)
 	}
 	oldRun, oldNotify, oldUp, oldAlive, oldGuard, oldStatfs := run, notify, uptime, alive, startGuard, statfs
-	oldRoot, oldSync := sysRoot, synchronised
+	oldRoot, oldSync, oldTransport := sysRoot, synchronised, transport
+	b.web = &web{pages: map[string]page{}}
+	transport = b.web
 	t.Cleanup(func() {
 		for i, k := range keep {
 			*k = old[i]
 		}
 		run, notify, uptime, alive, startGuard, statfs = oldRun, oldNotify, oldUp, oldAlive, oldGuard, oldStatfs
-		sysRoot, synchronised = oldRoot, oldSync
+		sysRoot, synchronised, transport = oldRoot, oldSync, oldTransport
 	})
 	pluginDir, runDir, ownLog, cronLogFile = p("plugin"), p("run"), p("own.log"), p("cron")
 	cronFile, cronUpdate, socket, poolsFile = p("config/cron.json"), "true", p("sock"), p("config/pools.json")

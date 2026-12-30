@@ -36,8 +36,11 @@ func runCase(t *testing.T, r Rule, c Case) ([]Found, error) {
 			t.Fatal(err)
 		}
 	}
-	oldRun, oldRoot, oldProc, oldDocker, oldSync := run, sysRoot, procDir, dockerConf, synchronised
-	defer func() { run, sysRoot, procDir, dockerConf, synchronised = oldRun, oldRoot, oldProc, oldDocker, oldSync }()
+	oldRun, oldRoot, oldProc, oldDocker, oldSync, oldPlugin := run, sysRoot, procDir, dockerConf, synchronised, pluginDir
+	defer func() {
+		run, sysRoot, procDir, dockerConf, synchronised, pluginDir = oldRun, oldRoot, oldProc, oldDocker, oldSync, oldPlugin
+	}()
+	pluginDir = filepath.Join(root, "boot/optional/plugins/server-checkup")
 	sysRoot, procDir, dockerConf = root, filepath.Join(root, "proc"), filepath.Join(root, "boot/config/docker.json")
 	synchronised = func() (bool, error) { return !c.Unsynced, nil }
 	run = func(_ context.Context, name string, args ...string) ([]byte, int, error) {

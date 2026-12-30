@@ -9,12 +9,13 @@
       <v-card-title>Now</v-card-title>
       <v-card-text>
         <p class="mb-3">{{ top.text }}</p>
+        <p v-for="n in listNotes(status?.lists)" :key="n" class="mb-3 long">{{ n }}</p>
         <v-alert v-if="top.stale" type="error" variant="tonal" class="mb-3">No check has come for longer than it should have. See that the cron service runs.</v-alert>
         <v-alert v-for="i in found.problems" :key="i.key" :type="i.level === 'error' ? 'error' : 'warning'" variant="tonal" density="compact" class="mb-2 long">
           <Finding :item="i" :busy="busy || !settings || !!unreadable" @ignore="ignore(i.key, true)" />
         </v-alert>
         <template v-if="found.advice.length">
-          <p class="mt-2 mb-1">Advice: nothing is broken, and no message is sent for these.</p>
+          <p class="mt-2 mb-1">Advice: nothing is broken. No message is sent for these, except one for an outdated plugin.</p>
           <v-alert v-for="i in found.advice" :key="i.key" type="info" variant="tonal" density="compact" class="mb-2 long">
             <Finding :item="i" :busy="busy || !settings || !!unreadable" @ignore="ignore(i.key, true)" />
           </v-alert>
@@ -65,6 +66,13 @@
           <Field v-slot="{ note }" id="f-configuration" label="Settings that cause trouble later" note="Looks at settings, ex. container logs without a size limit, SSH with a password only, no scheduled settings backup, a certificate about to end. It changes nothing. Advice stays on this page; only warnings are sent.">
             <v-switch id="f-configuration" v-model="settings.configuration" color="primary" hide-details density="compact" :aria-describedby="note" />
           </Field>
+          <Field v-slot="{ note }" id="f-notices-mos" label="Plugin warnings: MOS Hub list" :note="noticeNote('the keeper of the MOS Hub\'s list (ich777/mos-templates)', addresses.mos)">
+            <v-switch id="f-notices-mos" v-model="settings.notices_mos" color="primary" hide-details density="compact" :aria-describedby="note" />
+          </Field>
+          <Field v-slot="{ note }" id="f-notices-luuvasara" label="Plugin warnings: luuvasara list" :note="noticeNote('the maker of this plugin (luuvasara/mos-templates)', addresses.luuvasara)">
+            <v-switch id="f-notices-luuvasara" v-model="settings.notices_luuvasara" color="primary" hide-details density="compact" :aria-describedby="note" />
+          </Field>
+          <p v-for="l in status?.lists || []" :key="l.id" class="text-medium-emphasis mt-2 long">{{ l.label }}: {{ listLine(l) }}</p>
         </v-card-text>
       </v-card>
       <div class="d-flex flex-wrap align-center ga-3 mb-4">
@@ -79,11 +87,17 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { getSettings, program, saveSettings } from './api.js';
-import { byLevel, changed, copy, latest, readSettings, saveDraft, setIgnored, summary } from './state.js';
+import { byLevel, changed, copy, latest, listLine, listNotes, readSettings, saveDraft, setIgnored, summary } from './state.js';
 import Field from './Field.vue';
 import Finding from './Finding.vue';
 import Help from './Help.vue';
 
+// The addresses are fixed in the program; these are only what the page says.
+const addresses = {
+  mos: 'https://raw.githubusercontent.com/ich777/mos-templates/master/plugin-notices.json',
+  luuvasara: 'https://raw.githubusercontent.com/luuvasara/mos-templates/main/plugin-notices.json',
+};
+const noticeNote = (keeper, address) => `On, the default: warns when an installed plugin is on this list of outdated, vulnerable or rogue plugins, kept by ${keeper}. Read once a day and on Check now, from ${address}. Nothing about this server or its plugins is sent: it is an ordinary download, so GitHub sees the server's address. It only warns; nothing is removed, blocked or updated. Off removes its findings and the stored copy.`;
 const intervals = [5, 10, 15, 30, 60].map((value) => ({ value, title: `Every ${value} minutes` }));
 const status = ref(null);
 const settings = ref(null);
@@ -136,9 +150,13 @@ const test = () => attempt(async () => {
 });
 const ignore = (key, on) => attempt(() => setIgnored(store, key, on, saveSettings));
 const save = () => attempt(async () => {
+  const lists = (s) => `${s.notices_mos} ${s.notices_luuvasara}`;
+  const switched = lists(saved.value) !== lists(settings.value);
   await saveDraft(store, saveSettings, () => program('schedule'));
   unreadable.value = '';
   message.value = 'Saved.';
+  // A list switched off takes its findings with it at once; one switched on is read.
+  if (switched) await program('check', '--report');
   await refresh();
 });
 

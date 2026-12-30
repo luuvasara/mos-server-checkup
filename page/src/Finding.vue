@@ -6,7 +6,8 @@
   <div class="d-flex flex-wrap align-center column-gap-3">
     <span class="text text-caption">
       Since {{ when(item.since) }}<template v-if="item.source"> · <a :href="item.source" target="_blank" rel="noopener noreferrer" class="source">Why we say this</a></template>
-      <template v-if="item.level !== 'advice' && !item.told && !item.pending"> · The notification is not sent yet; it is tried again.</template>
+      <template v-for="r in item.sources || []" :key="r.name + r.url"> · <a :href="r.url" target="_blank" rel="noopener noreferrer" class="source">Source, {{ r.name }}</a></template>
+      <template v-if="(item.level !== 'advice' || item.announce) && !item.told && !item.pending"> · The notification is not sent yet; it is tried again.</template>
     </span>
     <span class="d-flex align-center ga-1">
       <v-btn v-if="item.link" variant="text" size="small" :href="item.link">Open the page</v-btn>

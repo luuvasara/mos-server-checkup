@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULTS, copy, fillLevel, latest, readSettings, saveDraft, setIgnored, summary } from '../src/state.js';
+import { DEFAULTS, copy, fillLevel, latest, listLine, listNotes, readSettings, saveDraft, setIgnored, summary } from '../src/state.js';
 
 test('fill level', () => {
   assert.equal(fillLevel(0), 0);
@@ -70,4 +70,21 @@ test('a page instead of data is an error, not an answer', async () => {
   globalThis.fetch = async () => new Response('<html>502</html>', { status: 502, statusText: 'Bad Gateway' });
   const { program } = await import('../src/api.js');
   await assert.rejects(program('status'), /502 Bad Gateway/);
+});
+
+test('a list says how it stands', () => {
+  assert.equal(listLine({ state: 'off' }), 'Off.');
+  assert.equal(listLine({ state: 'absent', entries: 0 }), 'On. No list is published there yet.');
+  assert.equal(listLine({ state: 'ok', updated: '2026-12-30', entries: 1 }), 'On. Dated 2026-12-30, 1 entry.');
+  assert.match(listLine({ state: 'gone', updated: '2026-12-30', entries: 2 }), /Not published there any more\. The copy dated 2026-12-30, 2 entries, is used\./);
+  assert.match(listLine({ state: 'error', error: 'the answer was 500', entries: 0 }), /Could not be read: the answer was 500\. There is no earlier copy\./);
+});
+
+test('no finding about a plugin never reads as checked when it was not', () => {
+  const read = { label: 'a list', state: 'ok', updated: '2026-12-30' };
+  const absent = { label: 'other list', state: 'absent' };
+  assert.deepEqual(listNotes([read, read]), []);
+  assert.match(listNotes([{ state: 'off' }, { state: 'off' }])[0], /warnings are off/);
+  assert.match(listNotes([absent, { state: 'off' }])[0], /have not been checked/);
+  assert.match(listNotes([read, absent])[0], /other list has not been read/);
 });

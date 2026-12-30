@@ -9,5 +9,7 @@
   "ups": true,
   "space": true,
   "configuration": true,
+  "notices_mos": true,
+  "notices_luuvasara": true,
   "ignore": []
 }

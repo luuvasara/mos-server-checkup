@@ -2,7 +2,7 @@
 export const copy = (v) => JSON.parse(JSON.stringify(v));
 
 export const DEFAULTS = {
-  enabled: true, interval_minutes: 10, disks: true, pools: true, fill_percent: 90, containers: true, jobs: true, ups: true, space: true, configuration: true, ignore: [],
+  enabled: true, interval_minutes: 10, disks: true, pools: true, fill_percent: 90, containers: true, jobs: true, ups: true, space: true, configuration: true, notices_mos: true, notices_luuvasara: true, ignore: [],
 };
 
 // The fill level is 0 (off) or a whole percent from 50 to 99.
@@ -65,6 +65,31 @@ export function when(t) {
 export function changed(draft, saved) {
   const form = (s) => JSON.stringify({ ...s, fill_percent: fillLevel(s.fill_percent) });
   return !!draft && form(draft) !== form(saved);
+}
+
+// What the page says about one list of plugin problems.
+export function listLine(list) {
+  const entries = `${list.entries} ${list.entries === 1 ? 'entry' : 'entries'}`;
+  const copy = list.updated ? `The copy dated ${list.updated}, ${entries}, is used.` : 'There is no earlier copy.';
+  const read = list.read ? ` Last read ${when(list.read)}.` : '';
+  switch (list.state) {
+    case 'off': return 'Off.';
+    case 'new': return 'On, not read yet.';
+    case 'ok': return `On. Dated ${list.updated}, ${entries}.${read}`;
+    case 'absent': return 'On. No list is published there yet.';
+    case 'gone': return `On. Not published there any more. ${copy}${read}`;
+    default: return `On. Could not be read: ${list.error}. ${copy}${read}`;
+  }
+}
+
+// What the card of findings has to say about the lists, so that no finding about a
+// plugin never reads as "checked and fine" when it was not.
+export function listNotes(lists) {
+  if (!lists?.length) return [];
+  const on = lists.filter((l) => l.state !== 'off');
+  if (!on.length) return ['Plugin warnings are off: installed plugins are not checked against any list.'];
+  if (on.every((l) => !l.updated)) return ['No list of plugin problems has been read, so installed plugins have not been checked against one.'];
+  return on.filter((l) => !l.updated).map((l) => `The ${l.label} has not been read, so its warnings are not known.`);
 }
 
 // Findings by level, the worst first. Ignored ones are left out at once.

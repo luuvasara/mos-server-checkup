@@ -32,6 +32,14 @@ type Item struct {
 	Since    time.Time `json:"since"`
 	Told     bool      `json:"told"`
 	ToldRank int       `json:"told_rank"`
+	Announce bool      `json:"announce,omitempty"` // advice that is told once
+	Sources  []Ref     `json:"sources,omitempty"`
+}
+
+// Ref is a source and the name of who gives it.
+type Ref struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 func (i *Item) check() string { c, _, _ := strings.Cut(i.Key, ":"); return c }
@@ -149,8 +157,11 @@ func (s *State) write() error {
 
 // priority is MOS's word for a level.
 func priority(level string) string {
-	if level == levelError {
+	switch level {
+	case levelError:
 		return "alert"
+	case levelAdvice:
+		return "normal"
 	}
 	return "warning"
 }
@@ -208,7 +219,7 @@ func (s *State) apply(set Settings, results map[string]Result, now time.Time) er
 		} else {
 			i.Since = now
 		}
-		if !i.Pending && i.Level != levelAdvice && (!i.Told || i.Rank > i.ToldRank) {
+		if !i.Pending && (i.Level != levelAdvice || i.Announce) && (!i.Told || i.Rank > i.ToldRank) {
 			if send(i.Title, i.Happened+" "+i.Why+" "+i.Do, priority(i.Level)) {
 				i.Told, i.ToldRank = true, i.Rank
 			}
@@ -276,7 +287,9 @@ func check(ctx context.Context, out io.Writer, report bool) error {
 		// Writing now would put an empty record over the one that could not be read.
 		return errors.Join(settingsErr, stateErr)
 	}
+	dropOff(set, s.Items)
 	now := time.Now()
+	listErr := refreshLists(ctx, set, report, now)
 	results := map[string]Result{}
 	var errs []string
 	trouble := Result{Absent: func(string) Outcome { return Well }}
@@ -314,7 +327,7 @@ func check(ctx context.Context, out io.Writer, report bool) error {
 			sendErr = errors.Join(sendErr, os.Remove(stalled))
 		}
 	}
-	all := errors.Join(settingsErr, stateErr, sendErr, writeErr)
+	all := errors.Join(settingsErr, stateErr, sendErr, writeErr, listErr)
 	// The guard watches that checks keep coming; a check watches the guard.
 	if err := startGuard(); err != nil {
 		all = errors.Join(all, err)
@@ -329,6 +342,7 @@ func check(ctx context.Context, out io.Writer, report bool) error {
 func status(out io.Writer) error {
 	set, settingsErr := readSettings()
 	s, stateErr := readState()
+	dropOff(set, s.Items)
 	items := []*Item{}
 	for _, i := range s.Items {
 		items = append(items, i)
@@ -341,7 +355,9 @@ func status(out io.Writer) error {
 			warnings = append(warnings, e.Error())
 		}
 	}
-	answer := map[string]any{"ignored": s.Ignored, "enabled": set.Enabled, "interval": set.Interval, "items": items, "warnings": warnings}
+	lists := viewLists(set)
+	warnings = append(warnings, listWarnings(lists)...)
+	answer := map[string]any{"lists": lists, "ignored": s.Ignored, "enabled": set.Enabled, "interval": set.Interval, "items": items, "warnings": warnings}
 	if !s.Checked.IsZero() {
 		answer["checked"] = s.Checked
 	}

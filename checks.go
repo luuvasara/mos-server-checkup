@@ -38,6 +38,9 @@ func checks(set Settings, s *State) []aCheck {
 	}
 	for _, r := range ruleChecks() {
 		r.on = set.Configuration
+		if r.name == pluginRule {
+			r.on = set.anyNotices() // switches of its own
+		}
 		list = append(list, r)
 	}
 	return list

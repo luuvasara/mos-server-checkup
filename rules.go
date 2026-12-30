@@ -4,7 +4,9 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -41,6 +43,12 @@ type Found struct {
 	What  string
 	Level string // if not the rule's own
 	Title string // if not the rule's own
+	// The rest too, if not the rule's own; Rank is told again when it grows.
+	Why, Do, Source string
+	Rank            int
+	Sources         []Ref // more than one source, each with its name
+	Link            string
+	Announce        bool // advice that is told once
 }
 
 // Case is a test input of a rule: files and program answers of a made-up server.
@@ -97,7 +105,16 @@ func (r Rule) check() aCheck {
 	return aCheck{r.ID, r.Title, true, func(ctx context.Context) (Result, error) {
 		found, err := r.Find(ctx)
 		result := Result{Absent: func(string) Outcome { return Well }}
-		if err != nil {
+		var part *partly
+		switch {
+		case errors.As(err, &part):
+			result.Absent = func(key string) Outcome {
+				if part.unsure[key] {
+					return Unknown
+				}
+				return Well
+			}
+		case err != nil:
 			result.Absent = func(string) Outcome { return Unknown }
 		}
 		for _, f := range found {
@@ -114,6 +131,11 @@ func (r Rule) check() aCheck {
 			}
 			if i.Level == levelError {
 				i.Rank = 2
+			}
+			i.Why, i.Do, i.Link = cmp.Or(f.Why, i.Why), cmp.Or(f.Do, i.Do), cmp.Or(f.Link, i.Link)
+			i.Source, i.Rank, i.Announce = cmp.Or(f.Source, i.Source), cmp.Or(f.Rank, i.Rank), f.Announce
+			if i.Sources = f.Sources; len(i.Sources) > 0 {
+				i.Source = ""
 			}
 			result.Items = append(result.Items, i)
 		}

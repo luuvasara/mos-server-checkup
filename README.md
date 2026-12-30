@@ -1,6 +1,6 @@
 # Server Checkup (mos-server-checkup) for MOS
 
-A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for NAS (network-attached storage) and homelab servers. It is health monitoring with alerts: failing disks (SMART, NVMe), degraded or missing ZFS and Btrfs pools, stopped or unhealthy Docker containers, failed cron jobs, stopped UPS monitoring, and a boot stick or memory that is nearly full. Messages go through MOS's own notifications, so any channel set up there works.
+A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for NAS (network-attached storage) and homelab servers. It is health monitoring with alerts: failing disks (SMART, NVMe), degraded or missing ZFS and Btrfs pools, stopped or unhealthy Docker containers, failed cron jobs, stopped UPS monitoring, a boot stick or memory that is nearly full, and installed plugins that are known to be outdated, vulnerable or rogue. Messages go through MOS's own notifications, so any channel set up there works.
 
 ## Install
 
@@ -31,7 +31,7 @@ No check wakes a sleeping disk, and none changes, repairs or restarts anything.
 
 ## Settings that cause trouble later
 
-Rules look at how the server is set up. They change nothing. Advice stays on the page; a warning is also sent.
+Rules look at how the server is set up. They change nothing. Advice stays on the page; a warning is also sent. The check of installed plugins (next section) is a rule too, with its own switches.
 
 | Rule | Level |
 | --- | --- |
@@ -50,6 +50,64 @@ Rules look at how the server is set up. They change nothing. Advice stays on the
 A rule is one file, `rule_<id>.go`: level, title, why, fix, link, source (needed for advice), the check, and its own
 test cases with at least one that finds and one that does not. Add one by a pull request. Advice has to hold for any
 server and name its source.
+
+## Installed plugins with a known problem
+
+MOS has no way of its own to retire, block or version-limit a plugin: install and update checks go to the plugin's
+own repository, so a plugin removed from the hub stays installed. Server Checkup compares what is installed with a
+list and says which plugin, which version, why, where that is written and what to do. It removes, blocks and updates
+nothing.
+
+| State | Level | Message |
+| --- | --- | --- |
+| outdated | advice | one |
+| vulnerable | warning | one |
+| rogue | error | one |
+
+Two lists are read, each with its own switch, both on by default. The addresses are fixed:
+
+| List | Kept by | Address |
+| --- | --- | --- |
+| MOS Hub list | the keeper of the MOS Hub's list | `https://raw.githubusercontent.com/ich777/mos-templates/master/plugin-notices.json` |
+| luuvasara list | the maker of this plugin | `https://raw.githubusercontent.com/luuvasara/mos-templates/main/plugin-notices.json` |
+
+- Each is read once a day and on "Check now". It is an ordinary download: nothing about the server or its plugins is
+  sent; GitHub sees the server's internet address.
+- Where nothing is published yet, the page says so. That is not an error, and not "no problems" either.
+- The lists are kept and judged apart. One that cannot be read, is older than the copy held or is not published any
+  more leaves its copy in use, and the page says so; after 7 days of failed readings that is also sent.
+- A plugin in both lists gives one finding and one message, at the more serious state, with both sources.
+- Switching a list off removes its findings and its copy.
+
+A list looks like this:
+
+```json
+{
+  "schema": 1,
+  "serial": 2,
+  "updated": "2026-12-30",
+  "entries": [
+    {
+      "id": "example-fault",
+      "repository": "https://git.example.org/someone/some-plugin",
+      "affected": { "upto": "2026.1201.1" },
+      "state": "vulnerable",
+      "date": "2026-12-30",
+      "reason": "What happens, in one or two sentences.",
+      "source": "https://git.example.org/someone/some-plugin/issues/1",
+      "instead": "What to do.",
+      "fixed": "2026.1202.1",
+      "when": { "docker_network": "ipvlan" }
+    }
+  ]
+}
+```
+
+- `serial` grows with every change; a list with a smaller one than the copy held is not taken. `repository` is the exact address of one repository; capitals, `.git` and a slash
+  at the end do not matter, and there are no wildcards.
+- `affected` is `{"all": true}`, or `from`, `upto` or both (included). `state` is `outdated`, `vulnerable` or `rogue`.
+- `fixed` and `when` may be left out. `when` knows one condition: a Docker network of kind `ipvlan` or `macvlan` exists.
+- An entry with anything else in it is not used, and the page says the list was not fully read.
 
 ## Limits
 

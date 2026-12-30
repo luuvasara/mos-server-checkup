@@ -57,11 +57,13 @@ type Settings struct {
 	// Configuration are the rules: settings that will cause trouble later.
 	Configuration bool     `json:"configuration"`
 	Ignore        []string `json:"ignore"`
+	NoticesMOS    bool     `json:"notices_mos"`       // check plugins against the MOS Hub's list
+	NoticesOwn    bool     `json:"notices_luuvasara"` // and against ours
 }
 
 // DefaultSettings check everything.
 func DefaultSettings() Settings {
-	return Settings{Enabled: true, Interval: 10, Disks: true, Pools: true, Fill: 90, Containers: true, Jobs: true, UPS: true, Space: true, Configuration: true, Ignore: []string{}}
+	return Settings{Enabled: true, Interval: 10, Disks: true, Pools: true, Fill: 90, Containers: true, Jobs: true, UPS: true, Space: true, Configuration: true, NoticesMOS: true, NoticesOwn: true, Ignore: []string{}}
 }
 
 var intervals = map[int]string{5: "*/5 * * * *", 10: "*/10 * * * *", 15: "*/15 * * * *", 30: "*/30 * * * *", 60: "7 * * * *"}
@@ -273,8 +275,9 @@ func command(ctx context.Context, out io.Writer, args []string) error {
 			return err
 		}
 		return show(out, map[string]bool{"sent": true})
-	case args[0] == "schedule":
-		return schedule(out)
+	case args[0] == "schedule": // after the settings were saved
+		set, _ := readSettings()
+		return errors.Join(pruneLists(set), schedule(out))
 	case args[0] == "guard":
 		return guard(ctx)
 	case args[0] == "stop-guard":
