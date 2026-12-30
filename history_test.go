@@ -231,6 +231,31 @@ func TestMessageOfStoppedChecks(t *testing.T) {
 	b.stands("solved " + stalledKey)
 }
 
+// The guard tells once; a list that cannot be written then gets the message later.
+func TestMessageOfStoppedChecksIsListedLater(t *testing.T) {
+	b := diskBox(t)
+	now := time.Now()
+	if err := errors.Join(os.MkdirAll(runDir, 0o700), os.MkdirAll(historyPath(), 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch(now.Add(-time.Hour), now); err == nil {
+		t.Fatal("control: the list was written")
+	}
+	sent := len(b.sent)
+	if err := os.Remove(historyPath()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := watch(now.Add(-time.Hour), now.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.stands("open " + stalledKey)
+	if len(b.sent) != sent || sent != 1 {
+		t.Fatalf("%q", b.sent)
+	}
+}
+
 func TestMessageFitsMOS(t *testing.T) {
 	for _, text := range []string{strings.Repeat(`"`, 900), strings.Repeat(`\`, 900), strings.Repeat("ä", 900), "short"} {
 		got, err := encode(text, text, "warning")

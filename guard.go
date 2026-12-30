@@ -137,8 +137,17 @@ func watch(started, now time.Time) error {
 	if now.Sub(last) <= time.Duration(2*set.Interval+3)*time.Minute {
 		return nil
 	}
-	if _, err := os.Stat(stalled); err == nil {
-		return nil
+	// listed puts the sent message on the list, unless this stall is on it already.
+	listed := func(at time.Time) error {
+		return updateHistory(now, func(h *history) {
+			if !slices.ContainsFunc(h.Messages, func(m Message) bool { return m.Key == stalledKey && !m.At.Before(last) }) {
+				h.add(Message{Key: stalledKey, Title: "Server Checkup stopped checking", Text: "No check has run since " + last.Format("2 Jan 15:04") + ".", Level: levelError, At: at})
+			}
+		})
+	}
+	// Told already: a list that could not be written then is tried again.
+	if st, err := os.Stat(stalled); err == nil {
+		return listed(st.ModTime())
 	}
 	if err := notify("Server Checkup stopped checking", fmt.Sprintf("No check has run since %s, though one is due every %d minutes. "+
 		"Disks, pools, containers and jobs are not watched now. See that the cron service runs (Settings, Cron) and look at %s.",
@@ -146,9 +155,7 @@ func watch(started, now time.Time) error {
 		return err
 	}
 	marked := os.WriteFile(stalled, nil, 0o600)
-	return errors.Join(marked, updateHistory(now, func(h *history) {
-		h.add(Message{Key: stalledKey, Title: "Server Checkup stopped checking", Text: "No check has run since " + last.Format("2 Jan 15:04") + ".", Level: levelError, At: now})
-	}))
+	return errors.Join(marked, listed(now))
 }
 
 func guard(ctx context.Context) error {
