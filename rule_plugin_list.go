@@ -72,15 +72,20 @@ func installed() (list []installedPlugin, broken []string, err error) {
 		if !d.IsDir() || errors.Is(err, fs.ErrNotExist) {
 			continue // settings left behind, not an installed plugin
 		}
-		var t struct{ Repository, Tag string }
+		var record *struct{ Repository, Tag string } // stays nil for "null"
 		if err == nil {
-			err = json.Unmarshal(b, &t)
+			err = json.Unmarshal(b, &record)
 		}
-		if err == nil && t.Repository == "" {
+		if err != nil || record == nil {
+			broken = append(broken, d.Name())
+			continue
+		}
+		t := *record
+		if t.Repository == "" {
 			continue
 		}
 		key, ok := repoKey(t.Repository)
-		if err != nil || !ok {
+		if !ok {
 			broken = append(broken, d.Name())
 			continue
 		}

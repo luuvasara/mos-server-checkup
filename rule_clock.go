@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // synchronised asks the kernel (adjtimex(2)): state 5 is TIME_ERROR.
@@ -19,6 +20,13 @@ var synchronised = func() (bool, error) {
 }
 
 const ntpConf = "/etc/ntpsec/ntp.conf"
+
+// After ntpd sets the clock its table says .STEP. until a server answers, which
+// takes about a minute, and keeps saying it if none does. It does not say since
+// when, so that is remembered from the first check that sees it.
+const stepLimit = 10 * time.Minute
+
+var steppedSince time.Time
 
 func init() {
 	register(Rule{
@@ -37,6 +45,9 @@ func init() {
 
 func findClock(ctx context.Context) ([]Found, error) {
 	ok, err := synchronised()
+	if ok {
+		steppedSince = time.Time{}
+	}
 	if err != nil || ok {
 		return nil, err
 	}
@@ -50,7 +61,7 @@ func findClock(ctx context.Context) ([]Found, error) {
 	if !table {
 		return []Found{bare}, nil
 	}
-	return []Found{explain(peers, serversNeeded())}, nil
+	return []Found{explain(peers, serversNeeded(), justSet(peers))}, nil
 }
 
 // peer is one time server in "ntpq -pn": the mark before it, whether it answers
@@ -89,6 +100,27 @@ func timeServers(out string) (peers []peer, table bool) {
 	return peers, table
 }
 
+// justSet says whether the servers are quiet because ntpd has only now set the
+// clock and started over with them.
+func justSet(peers []peer) bool {
+	stepped := false
+	for _, p := range peers {
+		if p.answers {
+			steppedSince = time.Time{}
+			return false
+		}
+		stepped = stepped || p.stepped
+	}
+	if !stepped {
+		steppedSince = time.Time{}
+		return false
+	}
+	if steppedSince.IsZero() {
+		steppedSince = clockNow()
+	}
+	return clockNow().Sub(steppedSince) < stepLimit
+}
+
 // serversNeeded is how many agreeing servers ntpd asks for before it sets the
 // clock: "tos minsane N", 1 where nothing says otherwise.
 func serversNeeded() int {
@@ -113,16 +145,17 @@ func serversNeeded() int {
 }
 
 // explain says which case it is and what helps.
-func explain(peers []peer, need int) Found {
+func explain(peers []peer, need int, justSet bool) Found {
 	var offsets []string
-	chosen, stepped := false, false
+	chosen, falseticker := false, false
 	for _, p := range peers {
-		stepped = stepped || p.stepped
 		if !p.answers {
 			continue
 		}
 		offsets = append(offsets, milliseconds(p.offset))
 		chosen = chosen || p.mark == '*' || p.mark == 'o'
+		// ntpq's mark for a server discarded by the intersection algorithm
+		falseticker = falseticker || p.mark == 'x'
 	}
 	n := len(offsets)
 	answer := fmt.Sprintf("%d time servers answer", n)
@@ -131,9 +164,9 @@ func explain(peers []peer, need int) Found {
 	}
 	by := strings.Join(offsets[:min(n, 4)], ", ")
 	switch {
-	case n == 0 && stepped:
+	case n == 0 && justSet:
 		return Found{What: "The clock is not synchronised yet: the time service has just set it and is asking the servers again.",
-			Do: "This passes by itself within minutes."}
+			Do: "This passes by itself within minutes. If it does not, the next checks say that no server answers."}
 	case n == 0:
 		return Found{What: "The clock is not synchronised: no time server answers.",
 			Do: "Check the time server names in System settings, and that this server reaches them (NTP, UDP port 123)."}
@@ -146,8 +179,12 @@ func explain(peers []peer, need int) Found {
 			Do:   fmt.Sprintf("Add time servers in System settings until %d different ones answer, ex. those of your national time service. Two names can lead to the same machine, which counts once.", need),
 		}
 	}
-	return Found{What: fmt.Sprintf("The clock is not synchronised: %s, but the time service has not found them agreeing. Off by %s.", answer, by),
-		Do: "Shortly after a start this passes by itself. If it stays, the servers disagree: use other ones in System settings, ex. those of your national time service, at least three so that a wrong one is outvoted."}
+	if falseticker {
+		return Found{What: fmt.Sprintf("The clock is not synchronised: %s, but the servers disagree. Off by %s.", answer, by),
+			Do: "Use other time servers in System settings, ex. those of your national time service, at least three so that a wrong one is outvoted."}
+	}
+	return Found{What: fmt.Sprintf("The clock is not synchronised: %s, but none has been chosen. Off by %s.", answer, by),
+		Do: "Shortly after a start this passes by itself. If it stays, look at the system log for ntpd and at the server lines in " + ntpConf + ": a server marked noselect, or one too far away, is not used."}
 }
 
 func milliseconds(ms float64) string {

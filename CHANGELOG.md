@@ -3,7 +3,7 @@
 ## 2026.1230.2
 
 - Fixed: a plugin built into the MOS image, whose record has no repository, is no longer reported as one that could not be checked.
-- The clock warning says why: no time server answers, fewer answer than the time service needs, or they do not agree, with how far off the clock is, and what helps.
+- The clock warning says why: no time server answers, fewer answer than the time service needs, they disagree, or none has been chosen, with how far off the clock is, and what helps.
 - Fixed: after a save whose schedule could not be set, the page no longer says that the written settings are not saved.
 - Every finding's icon says its level, with a legend above the list, and an ignored item is taken back by pressing anywhere on it.
 

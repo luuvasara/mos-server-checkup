@@ -353,6 +353,18 @@ func TestPluginWithoutARepository(t *testing.T) {
 	}
 }
 
+// A record that holds no object is not a built-in plugin: it cannot be read.
+func TestPluginRecordThatIsNoObject(t *testing.T) {
+	b := listBox(t)
+	b.publish(ownList, 1, entry(nil))
+	for i, record := range []string{"null", " null\n", "[]", `""`, "3"} {
+		b.write(filepath.Join(b.dir, pluginsDir, fmt.Sprintf("odd%d", i), "template.json"), record)
+	}
+	if _, broken, err := installed(); err != nil || len(broken) != 5 {
+		t.Errorf("%q %v", broken, err)
+	}
+}
+
 func TestPluginVersionThatCannotBeTold(t *testing.T) {
 	b := listBox(t)
 	b.publish(ownList, 1, entry(map[string]any{"affected": map[string]any{"upto": "1.4"}}))
