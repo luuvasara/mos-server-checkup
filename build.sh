@@ -26,7 +26,7 @@ tar -c page/package.json page/package-lock.json page/plugin.config.js page/vite.
 
 for arch in amd64 arm64; do
 	deb=server-checkup-$version-1+mos-plugin_$arch.deb
-	tar -c LICENSE go.mod main.go state.go guard.go checks.go jobs.go space.go rules.go rule_*.go pluginlist.go -C "$tmp" page.tar |
+	tar -c LICENSE go.mod main.go state.go guard.go checks.go jobs.go space.go rules.go rule_*.go pluginlist.go history.go -C "$tmp" page.tar |
 		on "docker run --rm -i $limits -e V=$version -e E=$epoch -e D=$deb -e A=$arch $golang sh -euc 'mkdir /w; cd /w; tar x
 			mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-server-checkup root/var/www/mos-plugins
 			CGO_ENABLED=0 GOARCH=\$A go build -p 2 -trimpath -buildvcs=false -ldflags=\"-s -w -buildid=\" -o root/usr/bin/plugins/mos-server-checkup . >&2
