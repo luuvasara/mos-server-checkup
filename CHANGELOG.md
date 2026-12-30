@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.1230.4
+
+- The clock warning is quiet in the first 30 minutes after a start, and while a time server is chosen and the clock is less than a second off. Before, a normal start could send a warning and "Well again" ten minutes later.
+- Fixed: a time service that set the clock and then lost its servers was called "just set" at every check; it now says that no server answers.
+
 ## 2026.1230.3
 
 - A list "Messages" on the page: what was sent, when, and whether it is open, solved (after how long), ignored or closed. It is kept on the flash drive, at most 200, and survives restarts. State from 2026.1230.1 and .2 is taken over.

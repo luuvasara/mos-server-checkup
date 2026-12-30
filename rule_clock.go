@@ -21,12 +21,13 @@ var synchronised = func() (bool, error) {
 
 const ntpConf = "/etc/ntpsec/ntp.conf"
 
-// After ntpd sets the clock its table says .STEP. until a server answers, which
-// takes about a minute, and keeps saying it if none does. It does not say since
-// when, so that is remembered from the first check that sees it.
-const stepLimit = 10 * time.Minute
+// Nothing is said for this long after a start. ntpd first sets the clock, asks the
+// servers again and measures for about 15 minutes before the kernel calls it synchronised.
+const clockSettles = 30 * time.Minute
 
-var steppedSince time.Time
+// Nothing is said either while a server is chosen and the clock is nearer to it than
+// this: none of what a wrong clock does happens then. In milliseconds.
+const clockNear = 1000
 
 func init() {
 	register(Rule{
@@ -45,11 +46,11 @@ func init() {
 
 func findClock(ctx context.Context) ([]Found, error) {
 	ok, err := synchronised()
-	if ok {
-		steppedSince = time.Time{}
-	}
 	if err != nil || ok {
 		return nil, err
+	}
+	if uptime() < clockSettles {
+		return nil, errTooEarly
 	}
 	bare := Found{What: "The system says its clock is not synchronised with a time server."}
 	// without a table from ntpq the finding stands, only without the reason
@@ -61,7 +62,12 @@ func findClock(ctx context.Context) ([]Found, error) {
 	if !table {
 		return []Found{bare}, nil
 	}
-	return []Found{explain(peers, serversNeeded(), justSet(peers))}, nil
+	for _, p := range peers {
+		if p.chosen() && math.Abs(p.offset) < clockNear {
+			return nil, nil
+		}
+	}
+	return []Found{explain(peers, serversNeeded())}, nil
 }
 
 // peer is one time server in "ntpq -pn": the mark before it, whether it answers
@@ -72,6 +78,9 @@ type peer struct {
 	stepped bool // ntpd has just set the clock by this one and starts over
 	offset  float64
 }
+
+// chosen: ntpd goes by this server (ntpq's marks * and o).
+func (p peer) chosen() bool { return p.answers && (p.mark == '*' || p.mark == 'o') }
 
 // timeServers reads the table; false if there is none. A line ends in refid, st,
 // t, when, poll, reach, delay, offset and jitter. Pool names (refid .POOL.) are
@@ -100,27 +109,6 @@ func timeServers(out string) (peers []peer, table bool) {
 	return peers, table
 }
 
-// justSet says whether the servers are quiet because ntpd has only now set the
-// clock and started over with them.
-func justSet(peers []peer) bool {
-	stepped := false
-	for _, p := range peers {
-		if p.answers {
-			steppedSince = time.Time{}
-			return false
-		}
-		stepped = stepped || p.stepped
-	}
-	if !stepped {
-		steppedSince = time.Time{}
-		return false
-	}
-	if steppedSince.IsZero() {
-		steppedSince = clockNow()
-	}
-	return clockNow().Sub(steppedSince) < stepLimit
-}
-
 // serversNeeded is how many agreeing servers ntpd asks for before it sets the
 // clock: "tos minsane N", 1 where nothing says otherwise.
 func serversNeeded() int {
@@ -145,15 +133,16 @@ func serversNeeded() int {
 }
 
 // explain says which case it is and what helps.
-func explain(peers []peer, need int, justSet bool) Found {
+func explain(peers []peer, need int) Found {
 	var offsets []string
-	chosen, falseticker := false, false
+	chosen, falseticker, stepped := false, false, false
 	for _, p := range peers {
 		if !p.answers {
+			stepped = stepped || p.stepped
 			continue
 		}
 		offsets = append(offsets, milliseconds(p.offset))
-		chosen = chosen || p.mark == '*' || p.mark == 'o'
+		chosen = chosen || p.chosen()
 		// ntpq's mark for a server discarded by the intersection algorithm
 		falseticker = falseticker || p.mark == 'x'
 	}
@@ -164,15 +153,15 @@ func explain(peers []peer, need int, justSet bool) Found {
 	}
 	by := strings.Join(offsets[:min(n, 4)], ", ")
 	switch {
-	case n == 0 && justSet:
-		return Found{What: "The clock is not synchronised yet: the time service has just set it and is asking the servers again.",
-			Do: "This passes by itself within minutes. If it does not, the next checks say that no server answers."}
+	case n == 0 && stepped:
+		return Found{What: "The clock is not synchronised: no time server has answered since the time service last set the clock.",
+			Do: "Check the time server names in System settings, and that this server reaches them (NTP, UDP port 123)."}
 	case n == 0:
 		return Found{What: "The clock is not synchronised: no time server answers.",
 			Do: "Check the time server names in System settings, and that this server reaches them (NTP, UDP port 123)."}
 	case chosen:
-		return Found{What: "The clock is not synchronised yet: the time service has chosen a server. Off by " + by + ".",
-			Do: "This passes by itself, usually within minutes. If it stays, look at the system log for ntpd."}
+		return Found{What: "The clock is not synchronised: the time service has chosen a server and is still correcting the clock. Off by " + by + ".",
+			Do: "A small difference passes by itself. If it stays, look at the system log for ntpd."}
 	case n < need:
 		return Found{
 			What: fmt.Sprintf("The clock is not synchronised: %s, and the time service here sets the clock only when %d agree (minsane in %s). Off by %s.", answer, need, ntpConf, by),

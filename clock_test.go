@@ -4,6 +4,8 @@ package main
 // addresses replaced: a server 227 ms ahead, one 5 s ahead and one 7 s behind.
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +52,7 @@ func TestClockSaysWhy(t *testing.T) {
 	}
 	// Debian's and MOS's line: three servers that agree
 	conf := map[string]string{"etc/ntpsec/ntp.conf": "driftfile /var/lib/ntpsec/ntp.drift\ntos maxclock 11\ntos minclock 4 minsane 3\npool 0.pool.example iburst\n"}
-	chosen := strings.Replace(ntpqTooFew, "+192", "*192", 1)
+	chosen := strings.Replace(strings.Replace(ntpqTooFew, "+192", "*192", 1), "227.0295", "5000.041", 1)
 	for _, c := range []struct {
 		name, out string
 		conf      map[string]string
@@ -61,8 +63,8 @@ func TestClockSaysWhy(t *testing.T) {
 		{"an address cut short", ntpqCut, conf, []string{"1 time server answers", "Off by +227 ms"}, nil},
 		{"disagree", ntpqDisagree, conf, []string{"3 time servers answer", "the servers disagree", "+227 ms, +5.0 s, -7.0 s"}, []string{"at least three"}},
 		{"one is enough here", ntpqTooFew, nil, []string{"1 time server answers, but none has been chosen", "+227 ms"}, []string{"system log", "noselect"}},
-		{"chosen", chosen, conf, []string{"has chosen a server", "+227 ms"}, []string{"by itself"}},
-		{"just set", ntpqStepped, conf, []string{"has just set it"}, []string{"by itself"}},
+		{"chosen", chosen, conf, []string{"has chosen a server", "+5.0 s"}, []string{"by itself"}},
+		{"set, then silent", ntpqStepped, conf, []string{"since the time service last set the clock"}, []string{"UDP port 123"}},
 		{"no daemon", ntpqNoDaemon, conf, []string{"not synchronised with a time server"}, nil},
 	} {
 		got, err := runCase(t, clock, Case{Name: c.name, Unsynced: true, Files: c.conf, Commands: map[string]string{"ntpq -pn": c.out}})
@@ -87,43 +89,44 @@ func TestClockSaysWhy(t *testing.T) {
 	}
 }
 
-// ntpd keeps .STEP. when the servers stop answering after it has set the clock:
-// the same table 1000 s later as 5 s later (containers, servers removed).
-func TestClockStillSteppedIsNoAnswer(t *testing.T) {
+// Seen on a server: the clock set within seconds of the start, 1 ms off, and called
+// synchronised 15 minutes later. A message in between helps nobody.
+func TestClockQuietWhileItSettles(t *testing.T) {
 	var clock Rule
 	for _, r := range rules {
 		if r.ID == "clock" {
 			clock = r
 		}
 	}
-	old, now := clockNow, time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
-	defer func() { clockNow, steppedSince = old, time.Time{} }()
-	clockNow, steppedSince = func() time.Time { return now }, time.Time{}
+	old := uptime
+	defer func() { uptime = old }()
+	near := strings.Replace(ntpqTooFew, "+192", "*192", 1)
+	behind := strings.Replace(near, "227.0295", "-5000.04", 1)
 	for _, c := range []struct {
-		after    time.Duration
-		synced   bool
-		out, say string
+		name  string
+		up    time.Duration
+		out   string
+		found bool
 	}{
-		{0, false, ntpqStepped, "has just set it"},
-		{5 * time.Minute, false, ntpqStepped, "has just set it"},
-		{11 * time.Minute, false, ntpqStepped, "no time server answers"},
-		{3 * time.Hour, false, ntpqStepped, "no time server answers"},
-		{4 * time.Hour, true, "", ""},
-		{5 * time.Hour, false, ntpqStepped, "has just set it"},
-		{6 * time.Hour, false, ntpqTooFew, "1 time server answers"},
-		{7 * time.Hour, false, ntpqStepped, "has just set it"},
+		{"just started, no answer", 7 * time.Minute, ntpqNoAnswer, false},
+		{"just started, set", 7 * time.Minute, ntpqStepped, false},
+		{"started long ago, no answer", 31 * time.Minute, ntpqNoAnswer, true},
+		{"chosen and near", 3 * time.Hour, near, false},
+		{"chosen and 5 s behind", 3 * time.Hour, behind, true},
+		{"near, but not chosen", 3 * time.Hour, ntpqTooFew, true},
 	} {
-		now = time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC).Add(c.after)
-		got, err := runCase(t, clock, Case{Name: c.say, Unsynced: !c.synced, Commands: map[string]string{"ntpq -pn": c.out}})
-		if err != nil {
-			t.Fatal(err)
+		uptime = func() time.Duration { return c.up }
+		got, err := runCase(t, clock, Case{Name: c.name, Unsynced: true, Commands: map[string]string{"ntpq -pn": c.out}})
+		early := c.up < clockSettles
+		if errors.Is(err, errTooEarly) != early || (err != nil && !early) || (len(got) == 1) != c.found {
+			t.Errorf("%s: %v %v", c.name, got, err)
 		}
-		if c.synced {
-			if len(got) != 0 {
-				t.Errorf("after %v: %v", c.after, got)
-			}
-		} else if len(got) != 1 || !strings.Contains(got[0].What, c.say) {
-			t.Errorf("after %v: %v lacks %q", c.after, got, c.say)
+		// A warning told before the restart is not called well while it is too early to tell.
+		checked := clock
+		checked.Find = func(context.Context) ([]Found, error) { return got, err }
+		result, err := checked.check().run(context.Background())
+		if want := map[bool]Outcome{true: Unknown, false: Well}[early]; err != nil || result.Absent("clock:") != want {
+			t.Errorf("%s: outcome %v, error %v", c.name, result.Absent("clock:"), err)
 		}
 	}
 }

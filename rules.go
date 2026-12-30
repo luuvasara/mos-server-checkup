@@ -101,12 +101,17 @@ func guests(ctx context.Context) ([]string, error) {
 	return names, err
 }
 
+// errTooEarly: a rule cannot judge yet. Nothing new is reported, and what was told stays open.
+var errTooEarly = errors.New("too early to tell")
+
 func (r Rule) check() aCheck {
 	return aCheck{r.ID, r.Title, true, func(ctx context.Context) (Result, error) {
 		found, err := r.Find(ctx)
 		result := Result{Absent: func(string) Outcome { return Well }}
 		var part *partly
 		switch {
+		case errors.Is(err, errTooEarly):
+			result.Absent, err = func(string) Outcome { return Unknown }, nil
 		case errors.As(err, &part):
 			result.Unsure = part.unsure
 			result.Absent = func(key string) Outcome {

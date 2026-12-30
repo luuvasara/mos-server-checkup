@@ -54,6 +54,7 @@ Rules look at how the server is set up. They change nothing. Advice stays on the
 For a clock that is not synchronised the finding says why, as far as `ntpq -pn` tells: no time server answers; fewer
 answer than the time service needs (`minsane` in `/etc/ntpsec/ntp.conf`); the servers disagree (`ntpq` marks them
 `x`); or they answer and none has been chosen. It gives how far off they find the clock, and changes no time setting.
+Nothing is said in the first 30 minutes after a start, nor while a server is chosen and the clock is less than a second off.
 
 A rule is one file, `rule_<id>.go`: level, title, why, fix, link, source (needed for advice), the check, and its own
 test cases with at least one that finds and one that does not. Add one by a pull request. Advice has to hold for any
