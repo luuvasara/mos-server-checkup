@@ -17,7 +17,7 @@ func init() {
 		ID: "certificate", Level: levelWarning,
 		Title: "The web page's certificate ends soon",
 		Why:   "After that day the browser warns or refuses, and programs that check it stop connecting.",
-		Fix:   "Replace /boot/config/system/ssl/nginx.crt and its key, or regenerate the certificates in MOS's system settings.",
+		Fix:   "Replace /boot/config/system/ssl/nginx.crt and its key, then run /etc/init.d/nginx restart in a terminal, as the web server works from a copy made when it starts. Or regenerate the certificates in MOS's system settings.",
 		Link:  "/mosSettings/system",
 		Find: func(_ context.Context) ([]Found, error) {
 			conf, err := read("/etc/nginx/nginx.conf")

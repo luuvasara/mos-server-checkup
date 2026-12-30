@@ -77,7 +77,7 @@
       </v-card>
       <div class="d-flex flex-wrap align-center ga-3 mb-4">
         <v-btn color="primary" :loading="busy" :disabled="busy || !edited" @click="save">Save and apply</v-btn>
-        <v-btn v-if="edited && !unreadable" variant="text" :disabled="busy" @click="discard">Discard changes</v-btn>
+        <v-btn v-if="differs && !unreadable" variant="text" :disabled="busy" @click="discard">Discard changes</v-btn>
         <span class="text-medium-emphasis">{{ edited && !unreadable ? 'Changes are not saved yet.' : 'Writes the settings to the flash drive and sets the schedule.' }}</span>
       </div>
     </template>
@@ -103,6 +103,7 @@ const status = ref(null);
 const settings = ref(null);
 const saved = ref({ ignore: [] });
 const unreadable = ref('');
+const pending = ref(false); // saved, and the schedule not yet set
 const busy = ref(false);
 const error = ref('');
 const message = ref('');
@@ -112,7 +113,8 @@ let left = false;
 const top = computed(() => summary(status.value, saved.value.ignore));
 const found = computed(() => byLevel(status.value, saved.value.ignore));
 // An unreadable file may always be written over.
-const edited = computed(() => !!unreadable.value || changed(settings.value, saved.value));
+const differs = computed(() => changed(settings.value, saved.value));
+const edited = computed(() => !!unreadable.value || pending.value || differs.value);
 const discard = () => { settings.value = copy(saved.value); };
 const name = (key) => status.value?.ignored?.[key] || key;
 // The two fields the page's changes work on.
@@ -120,6 +122,8 @@ const store = {
   get draft() { return settings.value; },
   get saved() { return saved.value; },
   set saved(v) { saved.value = v; },
+  get pending() { return pending.value; },
+  set pending(v) { pending.value = v; },
 };
 
 const attempt = async (fn) => {
@@ -151,7 +155,8 @@ const test = () => attempt(async () => {
 const ignore = (key, on) => attempt(() => setIgnored(store, key, on, saveSettings));
 const save = () => attempt(async () => {
   const lists = (s) => `${s.notices_mos} ${s.notices_luuvasara}`;
-  const switched = lists(saved.value) !== lists(settings.value);
+  // after a save whose schedule failed, the switches can no longer be compared
+  const switched = pending.value || lists(saved.value) !== lists(settings.value);
   await saveDraft(store, saveSettings, () => program('schedule'));
   unreadable.value = '';
   message.value = 'Saved.';

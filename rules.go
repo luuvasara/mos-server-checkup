@@ -108,6 +108,7 @@ func (r Rule) check() aCheck {
 		var part *partly
 		switch {
 		case errors.As(err, &part):
+			result.Unsure = part.unsure
 			result.Absent = func(key string) Outcome {
 				if part.unsure[key] {
 					return Unknown

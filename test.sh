@@ -17,7 +17,7 @@ on() { # a command, here or on the build host
 	if [ -n "${BUILD_HOST:-}" ]; then ssh "$BUILD_HOST" "${BUILD_WRAP:-} $1"; else sh -c "${BUILD_WRAP:-} $1"; fi
 }
 
-tar -c go.mod ./*.go functions settings.json maintainer.json plugins build.sh test.sh | on "$cmd"
+tar -c go.mod ./*.go functions settings.json maintainer.json plugins build.sh test.sh page/src/Plugin.vue | on "$cmd"
 
 # The page's own logic.
 node=node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e

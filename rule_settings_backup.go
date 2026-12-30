@@ -22,7 +22,10 @@ func init() {
 			if errors.Is(err, fs.ErrNotExist) {
 				return none, nil
 			}
-			type part struct{ Schedule struct{ Enabled bool } }
+			type part struct {
+				Destination string
+				Schedule    struct{ Enabled bool }
+			}
 			var s struct {
 				All  part `json:"backup_all"`
 				Boot part `json:"boot"`
@@ -34,6 +37,10 @@ func init() {
 				return nil, err
 			}
 			if s.All.Schedule.Enabled || s.Boot.Schedule.Enabled {
+				// MOS Backup leaves the stick out, on either schedule, without a destination.
+				if s.Boot.Destination == "" {
+					return []Found{{What: "MOS Backup has a schedule, but nowhere to copy the boot stick to."}}, nil
+				}
 				return nil, nil
 			}
 			return none, nil
@@ -41,7 +48,9 @@ func init() {
 		Tests: []Case{
 			{Name: "nothing set up", Want: "no schedule"},
 			{Name: "schedule off", Files: map[string]string{"boot/optional/plugins/backup/settings.json": `{"boot":{"schedule":{"enabled":false}}}`}, Want: "no schedule"},
-			{Name: "schedule on", Files: map[string]string{"boot/optional/plugins/backup/settings.json": `{"boot":{"schedule":{"enabled":true}}}`}},
+			{Name: "schedule on", Files: map[string]string{"boot/optional/plugins/backup/settings.json": `{"boot":{"destination":"/mnt/a/copies","schedule":{"enabled":true}}}`}},
+			{Name: "everything on a schedule", Files: map[string]string{"boot/optional/plugins/backup/settings.json": `{"backup_all":{"schedule":{"enabled":true}},"boot":{"destination":"/mnt/a/copies"}}`}},
+			{Name: "a schedule, the stick left out", Files: map[string]string{"boot/optional/plugins/backup/settings.json": `{"backup_all":{"schedule":{"enabled":true}},"boot":{"destination":""},"appdata":{"destination":"/mnt/a/copies"}}`}, Want: "nowhere to copy"},
 		},
 	})
 }

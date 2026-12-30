@@ -48,6 +48,14 @@ func init() {
 					if clockNow().Sub(at) > 90*24*time.Hour {
 						found = append(found, Found{ID: pool, What: "Pool " + pool + " was last read through on " + at.Format("2 January 2006") + "."})
 					}
+				case strings.HasPrefix(scan, "scrub paused since "):
+					at, err := time.ParseInLocation("Mon Jan _2 15:04:05 2006", strings.TrimPrefix(scan, "scrub paused since "), time.Local)
+					if err != nil {
+						return nil, errors.New("the date of the paused scrub of " + pool + " is not understood")
+					}
+					if clockNow().Sub(at) > 90*24*time.Hour {
+						found = append(found, Found{ID: pool, What: "The scrub of pool " + pool + " has been paused since " + at.Format("2 January 2006") + "."})
+					}
 				case strings.HasPrefix(scan, "scrub canceled"):
 					found = append(found, Found{ID: pool, What: "The last scrub of pool " + pool + " was stopped before its end."})
 				}
@@ -59,6 +67,8 @@ func init() {
 			{Name: "long ago", Commands: map[string]string{"zpool list -H -o name": "tank\n",
 				"zpool status tank": "  scan: scrub repaired 0B in 00:10:00 with 0 errors on Sun Jan  5 01:00:00 2025\n"}, Want: "last read through on 5 January 2025"},
 			{Name: "running now", Commands: map[string]string{"zpool list -H -o name": "tank\n", "zpool status tank": "  scan: scrub in progress since Sun Jan  5 01:00:00 2025\n"}},
+			{Name: "paused for months", Commands: map[string]string{"zpool list -H -o name": "tank\n", "zpool status tank": "  scan: scrub paused since Sun Jan  5 01:00:00 2025\n\tscrub started on Sun Jan  5 00:00:00 2025\n"}, Want: "paused since 5 January 2025"},
+			{Name: "paused today", Commands: map[string]string{"zpool list -H -o name": "tank\n", "zpool status tank": "  scan: scrub paused since " + time.Now().Format("Mon Jan _2 15:04:05 2006") + "\n"}},
 			{Name: "stopped", Commands: map[string]string{"zpool list -H -o name": "tank\n", "zpool status tank": "  scan: scrub canceled on Sun Jan  5 01:00:00 2025\n"}, Want: "stopped before its end"},
 			{Name: "no ZFS"},
 		},

@@ -3,8 +3,8 @@ package main
 
 import (
 	"context"
+	"encoding/xml"
 	"fmt"
-	"strconv"
 	"strings"
 )
 
@@ -27,23 +27,28 @@ func init() {
 				if err != nil {
 					return nil, err
 				}
-				var max uint64
 				auto := false
 				for _, line := range strings.Split(out, "\n") {
 					k, v, _ := strings.Cut(line, ":")
-					switch f := strings.Fields(v); {
-					case k == "Max memory" && len(f) > 0:
-						max, err = strconv.ParseUint(f[0], 10, 64)
-						if err != nil {
-							return nil, err
-						}
-					case k == "Autostart":
+					if k == "Autostart" {
 						auto = strings.TrimSpace(v) == "enable"
 					}
 				}
-				if auto {
-					sum, count = sum+max, count+1
+				if !auto {
+					continue
 				}
+				// What it gets at its next start: a running one shows its old size.
+				out, err = output(ctx, "virsh", "dumpxml", "--inactive", vm)
+				if err != nil {
+					return nil, err
+				}
+				var domain struct {
+					Memory uint64 `xml:"memory"` // libvirt writes KiB
+				}
+				if err := xml.Unmarshal([]byte(out), &domain); err != nil {
+					return nil, fmt.Errorf("the definition of a virtual machine cannot be read: %w", err)
+				}
+				sum, count = sum+domain.Memory, count+1
 			}
 			info, err := numbers(onServer("/proc/meminfo"))
 			if err != nil {
@@ -57,10 +62,15 @@ func init() {
 		Tests: []Case{
 			{Name: "too much", Files: map[string]string{"proc/meminfo": "MemTotal: 8388608 kB\n", "proc/1/comm": "init", "proc/1/ns/mnt": "", "proc/7/comm": "libvirtd", "proc/7/ns/mnt": ""},
 				Commands: map[string]string{"virsh list --all --name": "a\nb\n", "virsh dominfo a": "Max memory:     6291456 KiB\nAutostart:      enable\n",
-					"virsh dominfo b": "Max memory:     4194304 KiB\nAutostart:      enable\n"}, Want: "10.0 GB together"},
+					"virsh dominfo b": "Max memory:     4194304 KiB\nAutostart:      enable\n", "virsh dumpxml --inactive a": "<domain><memory unit='KiB'>6291456</memory></domain>",
+					"virsh dumpxml --inactive b": "<domain><memory unit='KiB'>4194304</memory></domain>"}, Want: "10.0 GB together"},
 			{Name: "one is started by hand", Files: map[string]string{"proc/meminfo": "MemTotal: 8388608 kB\n", "proc/1/comm": "init", "proc/1/ns/mnt": "", "proc/7/comm": "libvirtd", "proc/7/ns/mnt": ""},
 				Commands: map[string]string{"virsh list --all --name": "a\nb\n", "virsh dominfo a": "Max memory:     6291456 KiB\nAutostart:      enable\n",
-					"virsh dominfo b": "Max memory:     4194304 KiB\nAutostart:      disable\n"}},
+					"virsh dominfo b": "Max memory:     4194304 KiB\nAutostart:      disable\n", "virsh dumpxml --inactive a": "<domain><memory unit='KiB'>6291456</memory></domain>",
+					"virsh dumpxml --inactive b": "<domain><memory unit='KiB'>4194304</memory></domain>"}},
+			{Name: "made smaller, still running with the old size", Files: map[string]string{"proc/meminfo": "MemTotal: 8388608 kB\n", "proc/1/comm": "init", "proc/1/ns/mnt": "", "proc/7/comm": "libvirtd", "proc/7/ns/mnt": ""},
+				Commands: map[string]string{"virsh list --all --name": "a\n", "virsh dominfo a": "Max memory:     16777216 KiB\nAutostart:      enable\n",
+					"virsh dumpxml --inactive a": "<domain><memory unit='KiB'>4194304</memory></domain>"}},
 		},
 	})
 }

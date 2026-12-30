@@ -30,8 +30,8 @@ for arch in amd64 arm64; do
 		on "docker run --rm -i $limits -e V=$version -e E=$epoch -e D=$deb -e A=$arch $golang sh -euc 'mkdir /w; cd /w; tar x
 			mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-server-checkup root/var/www/mos-plugins
 			CGO_ENABLED=0 GOARCH=\$A go build -p 2 -trimpath -buildvcs=false -ldflags=\"-s -w -buildid=\" -o root/usr/bin/plugins/mos-server-checkup . >&2
-			# every rule in the source is in the program; only the amd64 one runs here
-			if [ \$A = amd64 ]; then
+			# every rule in the source is in the program; only the one of this machine runs here
+			if [ \$A = \$(go env GOHOSTARCH) ]; then
 				in_source=\$(grep -h -A1 \"register(Rule{\" rule*.go | cut -d \\\" -f 2 | grep -x \"[a-z_]*\" | sort)
 				in_program=\$(root/usr/bin/plugins/mos-server-checkup rules | tr -c \"a-z_\" \"\\n\" | grep . | sort)
 				[ \"\$in_source\" = \"\$in_program\" ] || { echo \"not the rules of the source: \$in_source / in the program: \$in_program\" >&2; exit 1; }

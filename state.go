@@ -58,6 +58,7 @@ const (
 type Result struct {
 	Items  []Item
 	Absent func(key string) Outcome
+	Unsure map[string]bool // keys of which only a part could be looked at
 }
 
 // State lives in memory; what was told is also kept on the flash drive.
@@ -140,7 +141,8 @@ func (s *State) write() error {
 	for key, i := range s.Items {
 		if i.Told {
 			// Only what decides about telling: counts in the text change often.
-			k.Items[key] = &Item{Key: key, Title: i.Title, Level: i.Level, Rank: i.ToldRank, Told: true, ToldRank: i.ToldRank, Since: i.Since}
+			k.Items[key] = &Item{Key: key, Title: i.Title, Level: i.Level, Rank: i.ToldRank, Told: true, ToldRank: i.ToldRank, Since: i.Since,
+				Sources: i.Sources} // which list said it: a switched-off list goes without a word
 		}
 	}
 	b, err = json.Marshal(k)
@@ -208,6 +210,14 @@ func (s *State) apply(set Settings, results map[string]Result, now time.Time) er
 			continue
 		}
 		i := found[key]
+		// Part of what was known cannot be read now: milder words do not replace it.
+		if old := s.Items[key]; old != nil && results[i.check()].Unsure[key] && old.Rank > i.Rank {
+			worse := *old
+			if worse.Happened == "" { // kept over a restart without its text
+				worse.Happened, worse.Why, worse.Do, worse.Link, worse.Source = i.Happened, i.Why, i.Do, i.Link, i.Source
+			}
+			i = worse
+		}
 		s.Count[key] = min(s.Count[key]+1, 1000)
 		old := s.Items[key]
 		// A failed check is on the page at once, so that it never looks all well; it is told once it stays.

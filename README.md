@@ -72,7 +72,8 @@ Two lists are read, each with its own switch, both on by default. The addresses 
 | luuvasara list | the maker of this plugin | `https://raw.githubusercontent.com/luuvasara/mos-templates/main/plugin-notices.json` |
 
 - Each is read once a day and on "Check now". It is an ordinary download: nothing about the server or its plugins is
-  sent; GitHub sees the server's internet address.
+  sent; GitHub sees the server's internet address. A list that could not be read is tried again after 6 hours; while
+  none has been read since the server started, after 10 minutes, then less and less often.
 - Where nothing is published yet, the page says so. That is not an error, and not "no problems" either.
 - The lists are kept and judged apart. One that cannot be read, is older than the copy held or is not published any
   more leaves its copy in use, and the page says so; after 7 days of failed readings that is also sent.

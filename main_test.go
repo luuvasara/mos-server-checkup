@@ -186,7 +186,7 @@ func TestFailingDisk(t *testing.T) {
 
 func TestDiskRemovedAndErrors(t *testing.T) {
 	b := diskBox(t)
-	b.cmd["smartctl -n standby -j -H -A /dev/nvme0n1"] = answerOf{out: `{"smart_status":{"passed":true},"nvme_smart_health_information_log":{"critical_warning":2,"media_errors":0}}`}
+	b.cmd["smartctl -n standby -j -H -A /dev/nvme0n1"] = answerOf{out: `{"smart_status":{"passed":false},"nvme_smart_health_information_log":{"critical_warning":2,"media_errors":0}}`}
 	b.expect(b.round()) // the temperature bit is MOS's
 	b.cmd["smartctl -n standby -j -H -A /dev/nvme0n1"] = answerOf{out: `{"smart_status":{"passed":true},"nvme_smart_health_information_log":{"critical_warning":8,"media_errors":3}}`}
 	b.expect(b.round(), "read-only; 3 media error(s)")

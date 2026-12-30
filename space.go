@@ -64,7 +64,11 @@ func space(context.Context) (Result, error) {
 			well[key] = true
 		}
 	}
+	gone := map[string]bool{}
 	r.Absent = func(key string) Outcome {
+		if gone[key] {
+			return Gone // no folder of its own any more, nothing to say
+		}
 		if well[key] {
 			return Well
 		}
@@ -109,6 +113,8 @@ func space(context.Context) (Result, error) {
 		trouble = append(trouble, err)
 	} else if tmp.size > 0 && tmp.device != root.device {
 		inMemory("space:tmp", tmpDir, tmp)
+	} else if tmp.size > 0 && root.size > 0 {
+		gone["space:tmp"] = true
 	}
 
 	total, available, err := memory()

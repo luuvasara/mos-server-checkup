@@ -75,6 +75,7 @@ func TestListEntryRefused(t *testing.T) {
 		"unknown state":       {"state": "bad"},
 		"no versions":         {"affected": map[string]any{}},
 		"all and a range":     {"affected": map[string]any{"all": true, "upto": "1.0"}},
+		"a range backwards":   {"affected": map[string]any{"from": "2.0", "upto": "1.0"}},
 		"a version in words":  {"affected": map[string]any{"upto": "latest"}},
 		"no reason":           {"reason": " "},
 		"nothing instead":     {"instead": ""},
@@ -99,12 +100,12 @@ func TestListEntryRefused(t *testing.T) {
 func TestRepositorySpellings(t *testing.T) {
 	want, _ := repoKey("https://git.example/acme/thing")
 	for _, s := range []string{"https://git.example/acme/thing.git", "https://git.example/acme/thing/", "https://GIT.example/Acme/Thing",
-		"https://git.example/acme/thing.git/", "http://git.example/acme/thing", " https://git.example/acme/thing.GIT "} {
+		"https://git.example/acme/thing.git/", "http://git.example/acme/thing", "https://git.example:443/acme/thing", "http://git.example:80/acme/thing", " https://git.example/acme/thing.GIT "} {
 		if got, ok := repoKey(s); !ok || got != want {
 			t.Errorf("%q: %q %v", s, got, ok)
 		}
 	}
-	for _, s := range []string{"https://git.example/acme/thing2", "https://git.example/acme/thin", "https://other.example/acme/thing", "https://git.example/x/acme/thing"} {
+	for _, s := range []string{"https://git.example/acme/thing2", "https://git.example/acme/thin", "https://other.example/acme/thing", "https://git.example/x/acme/thing", "https://git.example:8443/acme/thing", "https://git.example:80/acme/thing"} {
 		if got, _ := repoKey(s); got == want {
 			t.Errorf("%q is taken for the same", s)
 		}
@@ -384,11 +385,12 @@ func TestPluginListAddresses(t *testing.T) {
 		t.Fatal(noticeSources)
 	}
 	page, err := os.ReadFile("page/src/Plugin.vue")
-	if err == nil {
-		for _, a := range want {
-			if !strings.Contains(string(page), a) {
-				t.Error("the page does not name", a)
-			}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range want {
+		if !strings.Contains(string(page), a) {
+			t.Error("the page does not name", a)
 		}
 	}
 	if set := DefaultSettings(); !set.NoticesMOS || !set.NoticesOwn {
@@ -492,19 +494,65 @@ func TestPluginListFailingLong(t *testing.T) {
 	if _, err := findPlugins(context.Background()); err == nil || !strings.Contains(err.Error(), "luuvasara list has not been read") {
 		t.Fatal(err)
 	}
-	// a failure is tried again after six hours, a good answer after a day
+	// while nothing was read since the start a failure is tried again soon, then
+	// less and less often, never less than every six hours
+	now = now.Add(10 * 24 * time.Hour)
+	if err := os.Remove(tryPath(ownList)); err != nil {
+		t.Fatal(err)
+	}
+	b.switches(false, true)
+	set, _ = readSettings()
+	refresh(now)
+	for _, wait := range []time.Duration{10 * time.Minute, 20 * time.Minute, 40 * time.Minute, 80 * time.Minute, 160 * time.Minute, 320 * time.Minute, 6 * time.Hour, 6 * time.Hour} {
+		n := len(b.web.asked)
+		refresh(now.Add(wait - time.Minute))
+		if len(b.web.asked) != n {
+			t.Fatalf("tried again before %v", wait)
+		}
+		// cron comes a moment early now and then
+		now = now.Add(wait - time.Second)
+		refresh(now)
+		if len(b.web.asked) != n+1 {
+			t.Fatalf("not tried again after %v", wait)
+		}
+	}
+	// once read, a good answer holds a day and a failure six hours
+	b.publish(ownList, 1)
+	now = now.Add(6 * time.Hour)
+	refresh(now)
+	if _, err := findPlugins(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	b.web.pages[ownList.Address] = page{status: 500}
+	now = now.Add(24 * time.Hour)
+	refresh(now)
 	n := len(b.web.asked)
 	refresh(now.Add(5 * time.Hour))
 	if len(b.web.asked) != n {
-		t.Fatal("tried again at once")
+		t.Fatal("after a reading, tried again before six hours")
 	}
-	b.publish(ownList, 1)
-	refresh(now.Add(7 * time.Hour))
+	refresh(now.Add(6 * time.Hour))
 	if len(b.web.asked) != n+1 {
 		t.Fatal("not tried again after six hours")
 	}
-	if _, err := findPlugins(context.Background()); err != nil {
+}
+
+// After a restart only the flash drive knows what was told, and of which list.
+func TestPluginListSwitchedOffAfterARestart(t *testing.T) {
+	b := listBox(t)
+	b.plugin("thing", "https://git.example/acme/thing", "1.0.0")
+	b.publish(ownList, 1, entry(nil))
+	b.checks(2)
+	if len(b.sent) != 1 {
+		t.Fatalf("%q", b.sent)
+	}
+	if err := os.RemoveAll(runDir); err != nil {
 		t.Fatal(err)
+	}
+	b.switches(true, false)
+	b.checks(2)
+	if b.item("plugin_list:thing") != nil || b.about("Well again") != 0 {
+		t.Fatalf("%q", b.sent)
 	}
 }
 

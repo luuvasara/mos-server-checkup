@@ -49,6 +49,7 @@ const (
 	listMost   = 1000      // entries
 	listAgain  = 24 * time.Hour
 	listRetry  = 6 * time.Hour
+	listSoon   = 10 * time.Minute   // the first retry while no list has been read since the start
 	listStale  = 7 * 24 * time.Hour // failing this long is told
 )
 
@@ -181,6 +182,11 @@ func (e Entry) valid() error {
 			return errors.New("a version of it is not numbers with dots, ex. 2026.1230.1")
 		}
 	}
+	if from, ok := version(a.From); ok {
+		if upto, ok := version(a.Upto); ok && compare(from, upto) > 0 {
+			return errors.New("its from version is later than its upto version")
+		}
+	}
 	if _, err := time.Parse(time.DateOnly, e.Date); err != nil {
 		return errors.New("it needs a date, ex. 2026-12-30")
 	}
@@ -205,7 +211,13 @@ func repoKey(address string) (string, bool) {
 	if strings.Count(path, "/") < 1 || strings.Contains(path, "//") {
 		return "", false
 	}
-	return strings.ToLower(u.Host) + "/" + path, true
+	host := strings.ToLower(u.Host)
+	if u.Scheme == "https" {
+		host = strings.TrimSuffix(host, ":443")
+	} else {
+		host = strings.TrimSuffix(host, ":80")
+	}
+	return host + "/" + path, true
 }
 
 // version is a version of numbers with dots, ex. 2026.1230.1 or v1.4.
@@ -278,6 +290,7 @@ type listTry struct {
 	Read   time.Time `json:"read,omitzero"` // the last that gave the list
 	Result string    `json:"result"`
 	Error  string    `json:"error,omitempty"`
+	Fails  int       `json:"fails,omitempty"` // tries in a row that did not reach it
 }
 
 type listFailing struct {
@@ -446,6 +459,11 @@ func refreshList(ctx context.Context, src noticeSource, asked bool, now time.Tim
 		wait := listAgain
 		if last.Result == readError {
 			wait = listRetry
+			// Not read since the start, ex. a check before the network was up: soon
+			// again, then less often. A little early counts, as cron is not exact.
+			if last.Read.IsZero() {
+				wait = min(listSoon<<min(max(last.Fails-1, 0), 10), listRetry) - 30*time.Second
+			}
 		}
 		if now.Sub(last.At) >= 0 && now.Sub(last.At) < wait {
 			return nil
@@ -455,7 +473,11 @@ func refreshList(ctx context.Context, src noticeSource, asked bool, now time.Tim
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	last = listTry{At: now, Read: last.Read, Result: result}
+	fails := 0
+	if result == readError {
+		fails = last.Fails + 1
+	}
+	last = listTry{At: now, Read: last.Read, Result: result, Fails: fails}
 	switch {
 	case result == readOK:
 		last.Read = now

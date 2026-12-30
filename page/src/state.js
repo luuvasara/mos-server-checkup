@@ -13,13 +13,16 @@ export function fillLevel(v) {
 }
 
 // What is saved is what was sent: the form may change while the request runs.
-// apply puts it into effect; when that fails, the form stays unsaved and can be saved again.
+// apply puts it into effect; when that fails, store.pending stays set so that Save can be
+// pressed again, and Discard goes back to what the file now holds.
 export async function saveDraft(store, send, apply = async () => {}) {
   store.draft.fill_percent = fillLevel(store.draft.fill_percent);
   const sent = copy(store.draft);
   await send(copy(sent));
-  await apply();
   store.saved = sent;
+  store.pending = true;
+  await apply();
+  store.pending = false;
 }
 
 // Only the newest question's answer counts: an older one may arrive after it.
@@ -28,7 +31,13 @@ export function latest(ask) {
   return async (put) => {
     newest += 1;
     const mine = newest;
-    const answer = await ask();
+    let answer;
+    try {
+      answer = await ask();
+    } catch (e) {
+      if (mine === newest) throw e;
+      return;
+    }
     if (mine === newest) put(answer);
   };
 }
@@ -46,7 +55,7 @@ export async function setIgnored(store, key, on, send) {
 export async function readSettings(get) {
   try {
     const s = { ...DEFAULTS, ...(await get()) };
-    return { settings: { ...s, ignore: s.ignore || [] }, problem: '' };
+    return { settings: { ...s, ignore: Array.isArray(s.ignore) ? s.ignore : [] }, problem: '' };
   } catch (e) {
     return {
       settings: copy(DEFAULTS),

@@ -26,9 +26,35 @@ test('a failed save changes nothing', async () => {
   const store = { draft: { ...copy(DEFAULTS), jobs: false }, saved: copy(DEFAULTS) };
   await assert.rejects(saveDraft(store, async () => { throw new Error('no'); }));
   assert.equal(store.saved.jobs, true);
-  // nor when it was written and the schedule could not be set: the button stays usable
+});
+
+test('written but not applied: what is saved is known, and Save stays usable', async () => {
+  const store = { draft: { ...copy(DEFAULTS), jobs: false }, saved: copy(DEFAULTS) };
   await assert.rejects(saveDraft(store, async () => {}, async () => { throw new Error('no schedule'); }));
-  assert.equal(store.saved.jobs, true);
+  assert.equal(store.saved.jobs, false); // discarding may not bring back what the file no longer holds
+  assert.equal(store.pending, true);
+  await saveDraft(store, async () => {});
+  assert.equal(store.pending, false);
+});
+
+test('an ignore list that is none gives an empty one', async () => {
+  const r = await readSettings(async () => ({ ignore: {} }));
+  assert.deepEqual(r.settings.ignore, []);
+});
+
+test('a failure of an older question is not shown over a newer answer', async () => {
+  const waiting = [];
+  const ask = latest(() => new Promise((done, fail) => waiting.push({ done, fail })));
+  let shown;
+  const first = ask((a) => { shown = a; });
+  const second = ask((a) => { shown = a; });
+  waiting[1].done('new');
+  waiting[0].fail(new Error('old'));
+  await Promise.all([first, second]);
+  assert.equal(shown, 'new');
+  const third = ask(() => {});
+  waiting[2].fail(new Error('now')); // control: the newest one's failure is shown
+  await assert.rejects(third);
 });
 
 test('unreadable settings give the defaults and say so', async () => {

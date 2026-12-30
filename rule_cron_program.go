@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -29,8 +30,23 @@ func notThere(path string) bool {
 	}
 	stick, stickErr := deviceOf(onServer("/boot"))
 	at := "/"
-	for _, part := range strings.Split(strings.Trim(path, "/"), "/") {
-		at = filepath.Join(at, part)
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	for links := 0; len(parts) > 0; {
+		next := filepath.Join(at, parts[0])
+		parts = parts[1:]
+		// A link is read and followed by its text: asking about what it points at
+		// could look into a pool.
+		if to, err := os.Readlink(onServer(next)); err == nil {
+			if links++; links > 10 {
+				return false
+			}
+			if strings.HasPrefix(to, "/") {
+				at = "/"
+			}
+			parts = append(strings.Split(strings.Trim(to, "/"), "/"), parts...)
+			continue
+		}
+		at = next
 		device, err := deviceOf(onServer(at))
 		if err != nil {
 			return errors.Is(err, fs.ErrNotExist)
@@ -68,7 +84,7 @@ func init() {
 			for _, j := range jobs {
 				word := strings.Fields(j.Command)
 				// only a plain path: anything the shell would rewrite is left alone
-				if !j.Enabled || len(word) == 0 || !strings.HasPrefix(word[0], "/") || strings.ContainsAny(word[0], "\"'$*?\\;&|<>(){}`") {
+				if !j.Enabled || len(word) == 0 || !strings.HasPrefix(word[0], "/") || strings.ContainsAny(word[0], "\"'$*?\\;&|<>(){}[]`") {
 					continue
 				}
 				if notThere(word[0]) {
@@ -80,6 +96,7 @@ func init() {
 		Tests: []Case{
 			{Name: "gone", Files: map[string]string{"boot/config/system/cron.json": `[{"id":"a","name":"copy","command":"/mnt/x/copy.sh","enabled":true}]`}, Want: "which does not exist"},
 			{Name: "there", Files: map[string]string{"mnt/x/copy.sh": "", "boot/config/system/cron.json": `[{"id":"a","name":"copy","command":"/mnt/x/copy.sh -a","enabled":true}]`}},
+			{Name: "a pattern", Files: map[string]string{"boot/config/system/cron.json": `[{"id":"a","name":"copy","command":"/mnt/x/job[1]","enabled":true}]`}},
 			{Name: "switched off", Files: map[string]string{"boot/config/system/cron.json": `[{"id":"a","name":"copy","command":"/mnt/x/copy.sh","enabled":false}]`}},
 		},
 	})

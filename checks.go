@@ -78,13 +78,23 @@ type smart struct {
 var nvmeBits = []struct {
 	bit  int
 	text string
-}{{1, "spare space is low"}, {4, "the drive reports lost reliability"}, {8, "the drive is read-only"}, {16, "its power-loss memory backup failed"}}
+}{{1, "spare space is low"}, {4, "the drive reports lost reliability"}, {8, "the drive is read-only"}, {16, "its power-loss memory backup failed"}, {32, "its persistent memory area is read-only or unreliable"}}
 
 func noSMART(a smart) bool {
 	return slices.ContainsFunc(a.Smartctl.Messages, func(m struct {
 		String string `json:"string"`
 	}) bool {
 		return strings.Contains(m.String, "Unable to detect device type") || strings.Contains(m.String, "Unknown USB bridge")
+	})
+}
+
+// openFailed says that smartctl could not open the disk. It ends with the same
+// status as for a sleeping one. An empty card reader has no medium to open.
+func openFailed(a smart) bool {
+	return slices.ContainsFunc(a.Smartctl.Messages, func(m struct {
+		String string `json:"string"`
+	}) bool {
+		return strings.Contains(m.String, "open device") && strings.Contains(m.String, "failed") && !strings.Contains(m.String, "No medium")
 	})
 }
 
@@ -133,14 +143,18 @@ func disks(ctx context.Context) (Result, error) {
 			trouble = fmt.Errorf("%s: smartctl's answer cannot be read: %w", d.Name, err)
 			continue
 		}
-		// Asleep, not to be opened, or no SMART at all: nothing is known.
+		// Asleep or no SMART at all: nothing is known.
 		if a.Status == nil && a.NVMe == nil {
+			if code&2 != 0 && openFailed(a) {
+				trouble = fmt.Errorf("%s: smartctl cannot open it", d.Name)
+			}
 			continue
 		}
 		examined[key] = true
 		var what []string
 		rank := 0
-		if a.Status != nil && !a.Status.Passed {
+		// For NVMe "not passed" is any warning bit, temperature too: the bits say which.
+		if a.NVMe == nil && a.Status != nil && !a.Status.Passed {
 			what, rank = append(what, "the drive's own health test says it is failing"), 1000
 		}
 		if a.NVMe != nil {
@@ -421,10 +435,15 @@ func btrfs(ctx context.Context) (Result, error) {
 			continue
 		}
 		seen[key] = true
+		gone := deviceMissing.Match(show)
 		out, code, err := run(ctx, "btrfs", "device", "stats", m.target)
-		if err != nil || code != 0 {
+		unread := err != nil || code != 0
+		if unread {
 			trouble = errors.Join(fmt.Errorf("btrfs device stats %s failed (status %d)", m.target, code), err)
-			continue
+			if !gone {
+				continue
+			}
+			out = nil // a missing drive is said all the same
 		}
 		var count uint64
 		for _, line := range strings.Split(string(out), "\n") {
@@ -435,7 +454,6 @@ func btrfs(ctx context.Context) (Result, error) {
 				}
 			}
 		}
-		gone := deviceMissing.Match(show)
 		if count == 0 && !gone {
 			fine[key] = true
 			continue
@@ -449,6 +467,9 @@ func btrfs(ctx context.Context) (Result, error) {
 			i.Title, i.Level, i.Rank = "Btrfs pool "+name+" misses a drive", levelError, i.Rank+1000
 			i.Happened = fmt.Sprintf("%s runs with a device missing; %d device error(s) counted.", m.target, count)
 			i.Why = "Another failure can lose data."
+			if unread {
+				i.Happened = m.target + " runs with a device missing; its error counts could not be read."
+			}
 		}
 		r.Items = append(r.Items, i)
 	}
