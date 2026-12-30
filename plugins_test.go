@@ -341,6 +341,18 @@ func TestPluginUnreadableRecordIsNotFine(t *testing.T) {
 	}
 }
 
+// A plugin built into the MOS image has a record with no repository: there is no
+// address to compare, and nothing is wrong with it.
+func TestPluginWithoutARepository(t *testing.T) {
+	b := listBox(t)
+	b.publish(ownList, 1, entry(nil))
+	b.write(filepath.Join(b.dir, pluginsDir, "builtin", "template.json"), `{"repository":"","tag":"1.0.0"}`)
+	b.checks(3)
+	if b.about("Installed plugins could not be checked") != 0 || b.item("plugin_list:builtin") != nil {
+		t.Errorf("a record without a repository is taken as a fault: %q", b.sent)
+	}
+}
+
 func TestPluginVersionThatCannotBeTold(t *testing.T) {
 	b := listBox(t)
 	b.publish(ownList, 1, entry(map[string]any{"affected": map[string]any{"upto": "1.4"}}))

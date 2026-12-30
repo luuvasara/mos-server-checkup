@@ -57,7 +57,8 @@ func (p *partly) Error() string { return strings.Join(p.why, "; ") }
 type installedPlugin struct{ name, repository, version string }
 
 // installed reads what is installed. A plugin whose record cannot be read is
-// named in broken: it is not checked, which must not read as fine.
+// named in broken: it is not checked, which must not read as fine. One built
+// into the MOS image records an empty repository: it has no address to compare.
 func installed() (list []installedPlugin, broken []string, err error) {
 	entries, err := os.ReadDir(onServer(pluginsDir))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -74,6 +75,9 @@ func installed() (list []installedPlugin, broken []string, err error) {
 		var t struct{ Repository, Tag string }
 		if err == nil {
 			err = json.Unmarshal(b, &t)
+		}
+		if err == nil && t.Repository == "" {
+			continue
 		}
 		key, ok := repoKey(t.Repository)
 		if err != nil || !ok {

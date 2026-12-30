@@ -11,12 +11,19 @@
         <p class="mb-3">{{ top.text }}</p>
         <p v-for="n in listNotes(status?.lists)" :key="n" class="mb-3 long">{{ n }}</p>
         <v-alert v-if="top.stale" type="error" variant="tonal" class="mb-3">No check has come for longer than it should have. See that the cron service runs.</v-alert>
+        <div v-if="found.problems.length || found.advice.length" class="d-flex flex-wrap column-gap-4 row-gap-1 mb-2 text-body-2 legend">
+          <span v-for="(l, key) in levels" :key="key" class="d-inline-flex align-center ga-1">
+            <v-icon :icon="l.icon" :color="key" size="18" />{{ l.means }}
+          </span>
+        </div>
         <v-alert v-for="i in found.problems" :key="i.key" :type="i.level === 'error' ? 'error' : 'warning'" variant="tonal" density="compact" class="mb-2 long">
+          <template #prepend><Help :text="levels[i.level === 'error' ? 'error' : 'warning'].means" :icon="levels[i.level === 'error' ? 'error' : 'warning'].icon" size="24" /></template>
           <Finding :item="i" :busy="busy || !settings || !!unreadable" @ignore="ignore(i.key, true)" />
         </v-alert>
         <template v-if="found.advice.length">
           <p class="mt-2 mb-1">Advice: nothing is broken. No message is sent for these, except one for an outdated plugin.</p>
           <v-alert v-for="i in found.advice" :key="i.key" type="info" variant="tonal" density="compact" class="mb-2 long">
+            <template #prepend><Help :text="levels.info.means" :icon="levels.info.icon" size="24" /></template>
             <Finding :item="i" :busy="busy || !settings || !!unreadable" @ignore="ignore(i.key, true)" />
           </v-alert>
         </template>
@@ -26,8 +33,8 @@
           <Help text="Messages go through MOS notifications, so they reach whatever you set up there, ex. email or Telegram." />
         </div>
         <template v-if="saved.ignore.length">
-          <p class="mt-4 mb-1">Ignored</p>
-          <v-chip v-for="k in saved.ignore" :key="k" class="mr-2 mb-2 long" closable :disabled="busy" :close-label="`Stop ignoring ${name(k)}`" @click:close="ignore(k, false)">{{ name(k) }}</v-chip>
+          <p class="mt-4 mb-1">Ignored. Press one to have it checked again.</p>
+          <v-chip v-for="k in saved.ignore" :key="k" class="mr-2 mb-2 long" closable :disabled="busy" :aria-label="`Stop ignoring ${name(k)}`" :close-label="`Stop ignoring ${name(k)}`" @click="ignore(k, false)" @click:close="ignore(k, false)">{{ name(k) }}</v-chip>
         </template>
       </v-card-text>
     </v-card>
@@ -78,7 +85,7 @@
       <div class="d-flex flex-wrap align-center ga-3 mb-4">
         <v-btn color="primary" :loading="busy" :disabled="busy || !edited" @click="save">Save and apply</v-btn>
         <v-btn v-if="differs && !unreadable" variant="text" :disabled="busy" @click="discard">Discard changes</v-btn>
-        <span class="text-medium-emphasis">{{ edited && !unreadable ? 'Changes are not saved yet.' : 'Writes the settings to the flash drive and sets the schedule.' }}</span>
+        <span class="text-medium-emphasis">{{ saveNote(unreadable, pending, differs) }}</span>
       </div>
     </template>
   </v-container>
@@ -87,7 +94,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { getSettings, program, saveSettings } from './api.js';
-import { byLevel, changed, copy, latest, listLine, listNotes, readSettings, saveDraft, setIgnored, summary } from './state.js';
+import { byLevel, changed, copy, latest, listLine, listNotes, readSettings, saveDraft, saveNote, setIgnored, summary } from './state.js';
 import Field from './Field.vue';
 import Finding from './Finding.vue';
 import Help from './Help.vue';
@@ -98,6 +105,12 @@ const addresses = {
   luuvasara: 'https://raw.githubusercontent.com/luuvasara/mos-templates/main/plugin-notices.json',
 };
 const noticeNote = (keeper, address) => `On, the default: warns when an installed plugin is on this list of outdated, vulnerable or rogue plugins, kept by ${keeper}. Read once a day and on Check now, from ${address}. Nothing about this server or its plugins is sent: it is an ordinary download, so GitHub sees the server's address. It only warns; nothing is removed, blocked or updated. Off removes its findings and the stored copy.`;
+// The levels of findings: the icon, and in words what it and its colour mean.
+const levels = {
+  error: { icon: 'mdi-close-circle', means: 'Error: something is broken or unsafe now; a message is sent.' },
+  warning: { icon: 'mdi-alert', means: 'Warning: it will cause trouble, or a check could not run; a message is sent.' },
+  info: { icon: 'mdi-information', means: 'Advice: nothing is broken; it could be set up better.' },
+};
 const intervals = [5, 10, 15, 30, 60].map((value) => ({ value, title: `Every ${value} minutes` }));
 const status = ref(null);
 const settings = ref(null);

@@ -25,6 +25,14 @@ export async function saveDraft(store, send, apply = async () => {}) {
   store.pending = false;
 }
 
+// The line beside the Save button. After a schedule that could not be set, the
+// settings are written: only changes made since are unsaved.
+export function saveNote(unreadable, pending, differs) {
+  if (!unreadable && differs) return 'Changes are not saved yet.';
+  if (!unreadable && pending) return 'Saved, but the schedule is not set yet. Press Save and apply to try again.';
+  return 'Writes the settings to the flash drive and sets the schedule.';
+}
+
 // Only the newest question's answer counts: an older one may arrive after it.
 export function latest(ask) {
   let newest = 0;

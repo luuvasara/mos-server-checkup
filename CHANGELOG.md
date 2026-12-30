@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.1230.2
+
+- Fixed: a plugin built into the MOS image, whose record has no repository, is no longer reported as one that could not be checked.
+- The clock warning says why: no time server answers, fewer answer than the time service needs, or they do not agree, with how far off the clock is, and what helps.
+- Fixed: after a save whose schedule could not be set, the page no longer says that the written settings are not saved.
+- Every finding's icon says its level, with a legend above the list, and an ignored item is taken back by pressing anywhere on it.
+
 ## 2026.1230.1
 
 - New check: warns when an installed plugin is on a list of those known to be outdated, vulnerable or rogue. Two lists are read once a day, one in the MOS Hub repository and one in ours, each with its own switch and both on; nothing about the server is sent. Nothing is removed, blocked or updated.

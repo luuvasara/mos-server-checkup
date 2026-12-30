@@ -29,6 +29,8 @@ A second small process watches the checks and alerts when none has run for twice
 
 No check wakes a sleeping disk, and none changes, repairs or restarts anything.
 
+On the page every finding has an icon that says its level on hover or tap, with a legend above the list.
+
 ## Settings that cause trouble later
 
 Rules look at how the server is set up. They change nothing. Advice stays on the page; a warning is also sent. The check of installed plugins (next section) is a rule too, with its own switches.
@@ -46,6 +48,10 @@ Rules look at how the server is set up. They change nothing. Advice stays on the
 | The clock is not synchronised | warning |
 | A cron job names a program that is not there | warning |
 | [Scrub and Self-Test](https://github.com/luuvasara/mos-scrub-self-test), if installed, has an open finding (it sends its own notification) | advice |
+
+For a clock that is not synchronised the finding says why, as far as `ntpq -pn` tells: no time server answers; fewer
+answer than the time service needs (`minsane` in `/etc/ntpsec/ntp.conf`); or enough answer and they are not agreed
+on. It gives how far off they find the clock, and changes no time setting.
 
 A rule is one file, `rule_<id>.go`: level, title, why, fix, link, source (needed for advice), the check, and its own
 test cases with at least one that finds and one that does not. Add one by a pull request. Advice has to hold for any

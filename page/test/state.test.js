@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULTS, copy, fillLevel, latest, listLine, listNotes, readSettings, saveDraft, setIgnored, summary } from '../src/state.js';
+import { DEFAULTS, copy, fillLevel, latest, listLine, listNotes, readSettings, saveDraft, saveNote, setIgnored, summary } from '../src/state.js';
 
 test('fill level', () => {
   assert.equal(fillLevel(0), 0);
@@ -113,4 +113,12 @@ test('no finding about a plugin never reads as checked when it was not', () => {
   assert.match(listNotes([{ state: 'off' }, { state: 'off' }])[0], /warnings are off/);
   assert.match(listNotes([absent, { state: 'off' }])[0], /have not been checked/);
   assert.match(listNotes([read, absent])[0], /other list has not been read/);
+});
+
+test('after a failed schedule the page does not call written settings unsaved', () => {
+  assert.equal(saveNote(false, true, false), 'Saved, but the schedule is not set yet. Press Save and apply to try again.');
+  assert.equal(saveNote(false, true, true), 'Changes are not saved yet.');
+  assert.equal(saveNote(false, false, true), 'Changes are not saved yet.');
+  assert.equal(saveNote(false, false, false), 'Writes the settings to the flash drive and sets the schedule.');
+  assert.equal(saveNote(true, false, false), 'Writes the settings to the flash drive and sets the schedule.');
 });
