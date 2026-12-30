@@ -11,19 +11,19 @@
         <p class="mb-3">{{ top.text }}</p>
         <p v-for="n in listNotes(status?.lists)" :key="n" class="mb-3 long">{{ n }}</p>
         <v-alert v-if="top.stale" type="error" variant="tonal" class="mb-3">No check has come for longer than it should have. See that the cron service runs.</v-alert>
-        <div v-if="found.problems.length || found.advice.length" class="d-flex flex-wrap column-gap-4 row-gap-1 mb-2 text-body-2 legend">
+        <div v-if="found.problems.length || found.advice.length" class="d-flex flex-column ga-1 mb-3 text-body-2 legend">
           <span v-for="(l, key) in levels" :key="key" class="d-inline-flex align-center ga-1">
             <v-icon :icon="l.icon" :color="key" size="18" />{{ l.means }}
           </span>
         </div>
         <v-alert v-for="i in found.problems" :key="i.key" :type="i.level === 'error' ? 'error' : 'warning'" variant="tonal" density="compact" class="mb-2 long">
-          <template #prepend><Help :text="levels[i.level === 'error' ? 'error' : 'warning'].means" :icon="levels[i.level === 'error' ? 'error' : 'warning'].icon" size="24" /></template>
+          <template #prepend><Help :text="levels[i.level === 'error' ? 'error' : 'warning'].means" :icon="levels[i.level === 'error' ? 'error' : 'warning'].icon" :color="i.level === 'error' ? 'error' : 'warning'" size="24" /></template>
           <Finding :item="i" :busy="busy || !settings || !!unreadable" @ignore="ignore(i.key, true)" />
         </v-alert>
         <template v-if="found.advice.length">
           <p class="mt-2 mb-1">Advice: nothing is broken. No message is sent for these, except one for an outdated plugin.</p>
           <v-alert v-for="i in found.advice" :key="i.key" type="info" variant="tonal" density="compact" class="mb-2 long">
-            <template #prepend><Help :text="levels.info.means" :icon="levels.info.icon" size="24" /></template>
+            <template #prepend><Help :text="levels.info.means" :icon="levels.info.icon" color="info" size="24" /></template>
             <Finding :item="i" :busy="busy || !settings || !!unreadable" @ignore="ignore(i.key, true)" />
           </v-alert>
         </template>

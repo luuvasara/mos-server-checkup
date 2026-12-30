@@ -8,7 +8,7 @@
      no blur follows. Tab closes it first: closed by losing focus, Vuetify would
      take focus back. -->
 <template>
-  <v-btn ref="button" icon variant="text" size="x-small" :aria-label="text" @click="open = true" @focus="byKeyboard" @blur="open = false"
+  <v-btn ref="button" icon variant="text" size="x-small" :aria-label="text" :color="color" @click="open = true" @focus="byKeyboard" @blur="open = false"
     @keydown.tab="open = false" @keydown.esc="open = false" @pointerenter="over" @pointerleave="away">
     <v-icon :icon="icon" :size="size" />
     <v-tooltip v-model="open" eager activator="parent" :open-on-hover="false" :open-on-focus="false" :open-on-click="false"
@@ -24,6 +24,7 @@ defineProps({
   text: { type: String, required: true },
   icon: { type: String, default: 'mdi-information-outline' },
   size: { type: [Number, String], default: 18 },
+  color: { type: String, default: undefined },
 });
 const open = ref(false);
 const button = ref(null);
