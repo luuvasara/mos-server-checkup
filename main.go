@@ -115,6 +115,23 @@ func plain(s string) string {
 	}, s)
 }
 
+// seen ends every message: MOS's own list does not say how a problem stands.
+const seen = " State: Server Checkup page."
+
+// encode makes the message as JSON of at most 1024 bytes: what MOS reads. Quotes
+// and backslashes grow in it, so the text gives way until it fits.
+func encode(title, message, priority string) ([]byte, error) {
+	for most := limit; ; most -= 50 {
+		var b bytes.Buffer
+		e := json.NewEncoder(&b)
+		e.SetEscapeHTML(false)
+		err := e.Encode(map[string]string{"title": clip(plain(title), 120), "message": clip(plain(message), most-len(seen)) + seen, "priority": priority})
+		if err != nil || b.Len() <= 1024 || most <= 100 {
+			return b.Bytes(), err
+		}
+	}
+}
+
 // notify hands MOS's notification service one message, as JSON made here.
 var notify = func(title, message, priority string) error {
 	c, err := net.DialTimeout("unix", socket, 3*time.Second)
@@ -125,13 +142,11 @@ var notify = func(title, message, priority string) error {
 	if err := c.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		return err
 	}
-	var b strings.Builder
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	if err := e.Encode(map[string]string{"title": clip(plain(title), 120), "message": clip(plain(message), limit), "priority": priority}); err != nil {
+	b, err := encode(title, message, priority)
+	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(c, b.String())
+	_, err = c.Write(b)
 	return err
 }
 

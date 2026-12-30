@@ -145,7 +145,10 @@ func watch(started, now time.Time) error {
 		last.Format("2 Jan 15:04"), set.Interval, ownLog), "alert"); err != nil {
 		return err
 	}
-	return os.WriteFile(stalled, nil, 0o600)
+	marked := os.WriteFile(stalled, nil, 0o600)
+	return errors.Join(marked, updateHistory(now, func(h *history) {
+		h.add(Message{Key: stalledKey, Title: "Server Checkup stopped checking", Text: "No check has run since " + last.Format("2 Jan 15:04") + ".", Level: levelError, At: now})
+	}))
 }
 
 func guard(ctx context.Context) error {

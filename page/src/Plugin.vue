@@ -39,6 +39,32 @@
       </v-card-text>
     </v-card>
 
+    <v-card v-if="status" class="mb-4 messages">
+      <v-card-title>Messages</v-card-title>
+      <v-card-text>
+        <p class="mb-3">What was sent, newest first, and how each stands. The list is kept on the flash drive in this plugin's folder and holds the last 200.</p>
+        <p class="mb-3">MOS's own Notifications page does not say whether a problem is solved, and it is empty after a restart unless "Persist Notifications" is switched on under <a href="/mosSettings/system">MOS settings, System</a>.</p>
+        <v-alert v-if="status.messages_note" type="warning" variant="tonal" density="compact" class="mb-3 long">{{ status.messages_note }}</v-alert>
+        <p v-if="!status.messages?.length">No message has been sent.</p>
+        <template v-else>
+          <div class="d-flex flex-column ga-1 mb-3 text-body-2 legend">
+            <span v-for="(s, key) in STANDINGS" :key="key" class="d-inline-flex align-center ga-1">
+              <v-icon :icon="s.icon" :color="s.color" size="18" />{{ s.means }}
+            </span>
+          </div>
+          <div v-for="(m, n) in status.messages.slice(0, all ? undefined : first)" :key="n" class="d-flex ga-2 mb-3 message">
+            <Help :text="standingOf(m).means" :icon="standingOf(m).icon" :color="standingOf(m).color" size="24" />
+            <div class="long">
+              <div class="font-weight-medium">{{ m.title }}</div>
+              <div class="text-body-2">{{ LEVELS[m.level] || m.level }}, sent {{ when(m.at) }}. {{ standing(m) }}.</div>
+              <div v-if="m.text" class="text-body-2 text-medium-emphasis">{{ m.text }}</div>
+            </div>
+          </div>
+          <v-btn v-if="status.messages.length > first" variant="text" @click="all = !all">{{ all ? `Show the newest ${first}` : `Show all ${status.messages.length}` }}</v-btn>
+        </template>
+      </v-card-text>
+    </v-card>
+
     <template v-if="settings">
       <v-card class="mb-4">
         <v-card-title>Settings</v-card-title>
@@ -94,7 +120,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { getSettings, program, saveSettings } from './api.js';
-import { byLevel, changed, copy, latest, listLine, listNotes, readSettings, saveDraft, saveNote, setIgnored, summary } from './state.js';
+import { LEVELS, STANDINGS, byLevel, changed, copy, latest, listLine, listNotes, readSettings, saveDraft, saveNote, setIgnored, standing, standingOf, summary, when } from './state.js';
 import Field from './Field.vue';
 import Finding from './Finding.vue';
 import Help from './Help.vue';
@@ -113,6 +139,8 @@ const levels = {
 };
 const intervals = [5, 10, 15, 30, 60].map((value) => ({ value, title: `Every ${value} minutes` }));
 const status = ref(null);
+const first = 20;
+const all = ref(false);
 const settings = ref(null);
 const saved = ref({ ignore: [] });
 const unreadable = ref('');

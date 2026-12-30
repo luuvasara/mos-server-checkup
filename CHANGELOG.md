@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.1230.3
+
+- A list "Messages" on the page: what was sent, when, and whether it is open, solved (after how long), ignored or closed. It is kept on the flash drive, at most 200, and survives restarts. State from 2026.1230.1 and .2 is taken over.
+- Every message ends with "State: Server Checkup page."
+- A check that works again says so as "Works again". A check that was switched off is no longer called well again. A problem of a check that a new version no longer has is closed with a message.
+- "Could not be checked" names whole reasons and says how many more there are, instead of cutting a name off.
+
 ## 2026.1230.2
 
 - Fixed: a plugin built into the MOS image, whose record has no repository, is no longer reported as one that could not be checked.

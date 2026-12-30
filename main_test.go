@@ -203,7 +203,7 @@ func TestDiskRemovedAndErrors(t *testing.T) {
 	b.expect(b.round())
 	b.expect(b.round(), "Disk health could not be checked")
 	b.cmd["smartctl -n standby -j -H -A /dev/sda"] = answerOf{out: sdaGood}
-	b.expect(b.round(), "Well again: Disk health could not be checked")
+	b.expect(b.round(), "Works again: Disk health|")
 }
 
 // A virtual disk or USB stick that cannot be asked is no fault; any other open failure is.
@@ -258,7 +258,7 @@ func TestZFSGone(t *testing.T) {
 	b.expect(b.round())
 	b.expect(b.round(), "ZFS pools could not be checked")
 	b.cmd["zpool list"] = answerOf{out: ""}
-	b.expect(b.round(), "Well again: ZFS pools could not be checked")
+	b.expect(b.round(), "Works again: ZFS pools|")
 	b.expect(b.round(), "alert|ZFS pool tank is missing")
 	// After a restart, what was told is still known, and nothing is told twice.
 	if err := os.RemoveAll(runDir); err != nil {
@@ -387,7 +387,7 @@ func TestDockerSilent(t *testing.T) {
 	b.round()
 	b.expect(b.round(), "Containers could not be checked")
 	b.write(dockerConf, `{"enabled":false}`)
-	b.expect(b.round(), "Well again: Containers could not be checked")
+	b.expect(b.round(), "Works again: Containers|")
 }
 
 // The lines are cron 3.0pl1-197's, from a Debian trixie container run with -L 5.

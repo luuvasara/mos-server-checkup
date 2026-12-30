@@ -25,6 +25,8 @@ To build the package yourself: `./build.sh` (needs git and Docker) writes `dist/
 
 Each check can be switched off, and one thing can be ignored from the page. A problem is told once, again if it gets worse, and then "well again". At most 8 messages per check run; the rest follow with the next one.
 
+The page lists what was sent and how each stands: open, solved (after how long), ignored or closed. The list is kept on the flash drive (the last 200), because MOS's Notifications page does not mark a problem as solved and is empty after a restart unless "Persist Notifications" is on (MOS settings, System). Every message ends with "State: Server Checkup page."
+
 A second small process watches the checks and alerts when none has run for twice the interval plus 3 minutes.
 
 No check wakes a sleeping disk, and none changes, repairs or restarts anything.

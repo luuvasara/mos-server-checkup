@@ -335,8 +335,8 @@ func held(src noticeSource) (pluginList, listCopy, bool, error) {
 }
 
 // dropOff removes what was found by lists that are switched off, without a
-// word: nothing about it became well.
-func dropOff(set Settings, items map[string]*Item) {
+// word: nothing about it became well. It returns what it removed.
+func dropOff(set Settings, items map[string]*Item) (removed []string) {
 	on := map[string]bool{}
 	for _, src := range noticeSources {
 		on[src.Label] = set.on(src)
@@ -344,8 +344,10 @@ func dropOff(set Settings, items map[string]*Item) {
 	for key, i := range items {
 		if len(i.Sources) > 0 && !slices.ContainsFunc(i.Sources, func(r Ref) bool { return on[r.Name] }) {
 			delete(items, key)
+			removed = append(removed, key)
 		}
 	}
+	return removed
 }
 
 // pruneLists drops everything kept of a list that is switched off.

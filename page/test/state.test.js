@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULTS, copy, fillLevel, latest, listLine, listNotes, readSettings, saveDraft, saveNote, setIgnored, summary } from '../src/state.js';
+import { DEFAULTS, lasted, standing, standingOf, copy, fillLevel, latest, listLine, listNotes, readSettings, saveDraft, saveNote, setIgnored, summary } from '../src/state.js';
 
 test('fill level', () => {
   assert.equal(fillLevel(0), 0);
@@ -121,4 +121,16 @@ test('after a failed schedule the page does not call written settings unsaved', 
   assert.equal(saveNote(false, false, true), 'Changes are not saved yet.');
   assert.equal(saveNote(false, false, false), 'Writes the settings to the flash drive and sets the schedule.');
   assert.equal(saveNote(true, false, false), 'Writes the settings to the flash drive and sets the schedule.');
+});
+
+test('a message says how it stands', () => {
+  const at = '2026-12-30T13:43:00Z';
+  assert.equal(lasted(at, '2026-12-30T13:43:10Z'), 'less than a minute');
+  assert.equal(lasted(at, '2026-12-30T16:00:00Z'), '2 h 17 min');
+  assert.equal(lasted(at, '2027-01-03T13:43:00Z'), '4 days');
+  assert.match(standing({ state: 'open', at }), /^Open since .*30/);
+  assert.match(standing({ state: 'solved', at, end: '2026-12-30T14:00:00Z' }), /^Solved .*, after 17 min$/);
+  assert.equal(standing({ state: 'ignored', at }), 'Ignored');
+  assert.equal(standingOf({ state: 'replaced' }).color, 'grey');
+  assert.equal(standingOf({ state: 'open' }).color, 'warning');
 });

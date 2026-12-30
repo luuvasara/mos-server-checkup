@@ -137,3 +137,35 @@ export function summary(status, ignore = [], now = Date.now()) {
   const age = (now - new Date(status.checked).getTime()) / 60000;
   return { text: `${text}. Last checked ${when(status.checked)}.`, stale: age > 2 * (status.interval || 60) + 3 };
 }
+
+// How long something lasted, to the nearest sensible unit.
+export function lasted(from, to) {
+  const min = Math.round((new Date(to) - new Date(from)) / 60000);
+  if (!(min >= 1)) return 'less than a minute';
+  if (min < 60) return `${min} min`;
+  if (min < 48 * 60) return `${Math.floor(min / 60)} h ${min % 60} min`;
+  return `${Math.floor(min / 1440)} days`;
+}
+
+// How a message stands, in words.
+export function standing(m) {
+  switch (m.state) {
+    case 'open': return `Open since ${when(m.at)}`;
+    case 'solved': return `Solved ${when(m.end)}, after ${lasted(m.at, m.end)}`;
+    case 'gone': return `No longer there, ${when(m.end)}`;
+    case 'ignored': return 'Ignored';
+    case 'off': return 'Closed: switched off';
+    case 'replaced': return `Closed ${when(m.end)}: a newer version has no such check`;
+    case 'updated': return `Replaced by a later message, ${when(m.end)}`;
+    default: return 'Closed: the record of what was told was lost';
+  }
+}
+
+// The three colours of the list, and what each means.
+export const STANDINGS = {
+  open: { icon: 'mdi-alert-circle', color: 'warning', means: 'Open: still so at the last check.' },
+  solved: { icon: 'mdi-check-circle', color: 'success', means: 'Solved: a later check found it well again.' },
+  closed: { icon: 'mdi-minus-circle', color: 'grey', means: 'Closed without being solved: ignored, switched off, removed or replaced.' },
+};
+export const standingOf = (m) => STANDINGS[m.state] || STANDINGS.closed;
+export const LEVELS = { error: 'Error', warning: 'Warning', advice: 'Advice' };

@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,6 +71,9 @@ type State struct {
 	Jobs    Jobs              `json:"jobs"`
 	Ignored map[string]string `json:"ignored"` // found now and ignored: key to title
 	Errors  []string          `json:"errors"`
+
+	known  map[string]bool // every check of this program: whether it is on
+	events []event         // what this check told and ended, for the list of messages
 }
 
 type kept struct {
@@ -186,6 +190,10 @@ func (s *State) apply(set Settings, results map[string]Result, now time.Time) er
 		sent++
 		return true
 	}
+	end := func(key, state string) { s.events = append(s.events, event{Message{Key: key}, state}) }
+	told := func(key, title, text, level string) {
+		s.events = append(s.events, event{message: Message{Key: key, Title: title, Text: text, Level: level, At: now}})
+	}
 	found := map[string]Item{}
 	for _, r := range results {
 		for _, i := range r.Items {
@@ -207,6 +215,7 @@ func (s *State) apply(set Settings, results map[string]Result, now time.Time) er
 		if slices.Contains(set.Ignore, key) {
 			s.Ignored[key] = found[key].Title
 			delete(s.Items, key)
+			end(key, msgIgnored)
 			continue
 		}
 		i := found[key]
@@ -232,6 +241,7 @@ func (s *State) apply(set Settings, results map[string]Result, now time.Time) er
 		if !i.Pending && (i.Level != levelAdvice || i.Announce) && (!i.Told || i.Rank > i.ToldRank) {
 			if send(i.Title, i.Happened+" "+i.Why+" "+i.Do, priority(i.Level)) {
 				i.Told, i.ToldRank = true, i.Rank
+				told(key, i.Title, i.Happened, i.Level)
 			}
 		}
 		s.Items[key] = &i
@@ -241,8 +251,28 @@ func (s *State) apply(set Settings, results map[string]Result, now time.Time) er
 			continue
 		}
 		r, ran := results[i.check()]
-		if !ran || slices.Contains(set.Ignore, key) {
-			delete(s.Items, key) // the check is off, or this is ignored now
+		if slices.Contains(set.Ignore, key) {
+			delete(s.Items, key)
+			end(key, msgIgnored)
+			continue
+		}
+		// The check it is about: for a failed one the one that failed.
+		name, failedCheck := strings.CutPrefix(key, "check:")
+		if !failedCheck {
+			name = i.check()
+		}
+		on, exists := s.known[name]
+		if s.known != nil && !exists {
+			// A later version has no such check: it is closed, and that is said.
+			if !i.Told || send("No longer checked: "+i.Title, "This version of Server Checkup has no such check, so what was reported is closed.", "normal") {
+				delete(s.Items, key)
+				end(key, msgReplaced)
+			}
+			continue
+		}
+		if !ran || exists && !on {
+			delete(s.Items, key) // the check is off
+			end(key, msgOff)
 			continue
 		}
 		outcome := Unknown
@@ -253,13 +283,21 @@ func (s *State) apply(set Settings, results map[string]Result, now time.Time) er
 		case outcome == Unknown:
 		case outcome == Gone || !i.Told:
 			delete(s.Items, key)
+			end(key, msgGone)
 		case outcome == Removed:
 			if send("No longer there: "+i.Title, "It was reported as a problem and is not connected or listed any more.", "warning") {
 				delete(s.Items, key)
+				end(key, msgGone)
 			}
 		default:
-			if send("Well again: "+i.Title, "The problem reported "+i.Since.Format("2 Jan 15:04")+" is not seen any more.", "normal") {
+			title, text := "Well again: "+i.Title, "The problem reported "+i.Since.Format("2 Jan 15:04")+" is not seen any more."
+			if failedCheck {
+				title = "Works again: " + strings.TrimSuffix(i.Title, " could not be checked")
+				text = "It could not be checked from " + i.Since.Format("2 Jan 15:04") + "; now it can."
+			}
+			if send(title, text, "normal") {
 				delete(s.Items, key)
+				end(key, msgSolved)
 			}
 		}
 	}
@@ -297,13 +335,25 @@ func check(ctx context.Context, out io.Writer, report bool) error {
 		// Writing now would put an empty record over the one that could not be read.
 		return errors.Join(settingsErr, stateErr)
 	}
-	dropOff(set, s.Items)
 	now := time.Now()
+	// what was told before this check, for what the list of messages lacks
+	var before []Message
+	for key, i := range s.Items {
+		if i.Told {
+			before = append(before, Message{Key: key, Title: i.Title, Text: i.Happened, Level: i.Level, At: i.Since})
+		}
+	}
+	slices.SortFunc(before, func(a, b Message) int { return cmp.Or(a.At.Compare(b.At), strings.Compare(a.Key, b.Key)) })
+	for _, key := range dropOff(set, s.Items) {
+		s.events = append(s.events, event{Message{Key: key}, msgOff})
+	}
 	listErr := refreshLists(ctx, set, report, now)
 	results := map[string]Result{}
 	var errs []string
 	trouble := Result{Absent: func(string) Outcome { return Well }}
+	s.known = map[string]bool{}
 	for _, c := range checks(set, s) {
+		s.known[c.name] = c.on
 		if !c.on {
 			continue
 		}
@@ -319,7 +369,7 @@ func check(ctx context.Context, out io.Writer, report bool) error {
 		if err != nil {
 			errs = append(errs, c.title+": "+err.Error())
 			trouble.Items = append(trouble.Items, Item{Key: "check:" + c.name, Title: c.title + " could not be checked",
-				Happened: clip(err.Error(), 200) + ".", Why: "Until this works, problems there are not noticed.",
+				Happened: brief(err, 200) + ".", Why: "Until this works, problems there are not noticed.",
 				Do: "Open Server Checkup and press Check now; if it stays, look at " + ownLog + ".", Level: levelWarning, Confirm: 3})
 			if r.Absent == nil {
 				r.Absent = func(string) Outcome { return Unknown }
@@ -330,7 +380,7 @@ func check(ctx context.Context, out io.Writer, report bool) error {
 	results["check"] = trouble
 	sendErr := s.apply(set, results, now)
 	s.Checked, s.Errors = now, errs
-	writeErr := s.write()
+	writeErr := errors.Join(s.write(), record(before, s.events, s.Items, now))
 	stalled := filepath.Join(runDir, "stalled")
 	if _, err := os.Stat(stalled); err == nil {
 		if notify("Server Checkup checks again", "Checks run again.", "normal") == nil {
@@ -367,7 +417,11 @@ func status(out io.Writer) error {
 	}
 	lists := viewLists(set)
 	warnings = append(warnings, listWarnings(lists)...)
-	answer := map[string]any{"lists": lists, "ignored": s.Ignored, "enabled": set.Enabled, "interval": set.Interval, "items": items, "warnings": warnings}
+	messages, note, historyErr := shownMessages(set, time.Now())
+	if historyErr != nil {
+		warnings = append(warnings, historyErr.Error())
+	}
+	answer := map[string]any{"messages": messages, "messages_note": note, "lists": lists, "ignored": s.Ignored, "enabled": set.Enabled, "interval": set.Interval, "items": items, "warnings": warnings}
 	if !s.Checked.IsZero() {
 		answer["checked"] = s.Checked
 	}
