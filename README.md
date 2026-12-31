@@ -4,6 +4,27 @@
 
 A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for NAS (network-attached storage) and homelab servers. It is health monitoring with alerts: failing disks (SMART, NVMe), degraded or missing ZFS and Btrfs pools, stopped or unhealthy Docker containers, failed cron jobs, stopped UPS monitoring, a boot stick or memory that is nearly full, and installed plugins that are known to be outdated, vulnerable or rogue. Messages go through MOS's own notifications, so any channel set up there works.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
+  <img src="images/screenshot-1.png" alt="Server Checkup page: a failing disk, a stopped container and a pool that could not be checked, each with what to do, and two pieces of advice">
+</picture>
+
+*Every finding says what happened, why it matters and what to do.*
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-2-dark.png">
+  <img src="images/screenshot-2.png" alt="List of sent messages, each marked open, solved or closed">
+</picture>
+
+*You see which problems are still open and which solved themselves.*
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-3-dark.png">
+  <img src="images/screenshot-3.png" alt="Settings: a switch and an explanation for each check">
+</picture>
+
+*Each check can be switched off; the text beside it says what it watches.*
+
 ## Install
 
 Open Settings, System Configuration, MOS Hub Settings and add [mos-templates](https://github.com/luuvasara/mos-templates), the list of our plugins and app templates: `https://github.com/luuvasara/mos-templates`. Then install "Server Checkup" from the hub. Checking starts at once, every 10 minutes.
