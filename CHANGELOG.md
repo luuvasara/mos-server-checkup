@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When the plugin is installed over itself, the running guard is replaced by the one of the new version.
 - Your settings stay when the plugin is installed over itself: the package no longer brings a settings file, the defaults are in the program.
 - The package takes its homepage, author and support link from the hub entry.
 

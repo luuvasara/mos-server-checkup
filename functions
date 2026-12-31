@@ -8,6 +8,8 @@ mos_start() {
 }
 
 install() {
+	/usr/bin/plugins/mos-server-checkup stop-guard
+	sleep 1
 	/usr/bin/plugins/mos-server-checkup schedule
 }
 
