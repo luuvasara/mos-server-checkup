@@ -10,14 +10,17 @@ cmd="docker run --rm -i --memory=1500m --memory-swap=1500m $image sh -euc 'mkdir
 	go vet ./...
 	GOARCH=arm64 go vet ./...
 	shellcheck -S warning functions build.sh test.sh
-	for f in settings.json maintainer.json plugins/*.json; do jq -e . \$f >/dev/null; done
+	for f in maintainer.json plugins/*.json; do jq -e . \$f >/dev/null; done
 	go test -p 2 -count=1 ./...
 	test -z \"\$unformatted\" || { echo not gofmt-ed: \$unformatted; exit 1; }'"
 on() { # a command, here or on the build host
 	if [ -n "${BUILD_HOST:-}" ]; then ssh "$BUILD_HOST" "${BUILD_WRAP:-} $1"; else sh -c "${BUILD_WRAP:-} $1"; fi
 }
 
-tar -c go.mod ./*.go functions settings.json maintainer.json plugins build.sh test.sh page/src/Plugin.vue | on "$cmd"
+# no settings.json in the repository: the defaults are in the program, and a file here could replace saved settings
+root=
+[ ! -f settings.json ] || root=settings.json
+tar -c go.mod page/plugin.config.js page/vite.config.js $root ./*.go functions maintainer.json plugins build.sh test.sh page/src/Plugin.vue | on "$cmd"
 
 # The page's own logic.
 node=node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
