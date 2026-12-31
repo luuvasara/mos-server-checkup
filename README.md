@@ -1,3 +1,5 @@
+<img src="images/server-checkup.png" alt="Server Checkup icon" width="96" align="right">
+
 # Server Checkup (mos-server-checkup) for MOS
 
 A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for NAS (network-attached storage) and homelab servers. It is health monitoring with alerts: failing disks (SMART, NVMe), degraded or missing ZFS and Btrfs pools, stopped or unhealthy Docker containers, failed cron jobs, stopped UPS monitoring, a boot stick or memory that is nearly full, and installed plugins that are known to be outdated, vulnerable or rogue. Messages go through MOS's own notifications, so any channel set up there works.
