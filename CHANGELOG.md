@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.101.1
 
 - When the plugin is installed over itself, the running guard is replaced by the one of the new version.
 - Your settings stay when the plugin is installed over itself: the package no longer brings a settings file, the defaults are in the program.
