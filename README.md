@@ -6,7 +6,7 @@ A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
-  <img src="images/screenshot-1.png" alt="Server Checkup page: a failing disk, a stopped container and a pool that could not be checked, each with what to do, and two pieces of advice">
+  <img src="images/screenshot-1.png" alt="Server Checkup page: the count of findings, a failing disk and a stopped container, each with what to do">
 </picture>
 
 *Every finding says what happened, why it matters and what to do.*
