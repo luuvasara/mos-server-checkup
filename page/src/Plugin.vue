@@ -87,7 +87,7 @@
           <Field v-slot="{ note }" id="f-containers" label="Containers" note="Alerts when a container that is meant to run (autostart, restart policy always or unless-stopped, or on-failure after ending with an error) stays stopped for two checks, or is unhealthy.">
             <v-switch id="f-containers" v-model="settings.containers" color="primary" hide-details density="compact" :aria-describedby="note" />
           </Field>
-          <Field v-slot="{ note }" id="f-jobs" label="Cron jobs" note="Alerts when a job on MOS's cron page, or one of MOS's own, ends with an error. The message names the job, never its command line.">
+          <Field v-slot="{ note }" id="f-jobs" label="Cron jobs" note="Alerts when a job on MOS's cron page, one of MOS's own or one a plugin added ends with an error. The message names the job, never its command line.">
             <v-switch id="f-jobs" v-model="settings.jobs" color="primary" hide-details density="compact" :aria-describedby="note" />
           </Field>
           <Field v-slot="{ note }" id="f-ups" label="UPS monitoring" note="Alerts when monitoring of the UPS (the battery backup) is switched on and its program is not running. A UPS that stops answering is already reported by MOS.">

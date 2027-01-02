@@ -149,9 +149,9 @@ A list looks like this:
 ## Limits
 
 - A sleeping disk is checked the next time it is awake.
-- Disks that give no SMART answer (many USB sticks) are not judged.
+- Disks without SMART (many USB sticks, virtual disks) are not judged. A SATA, SAS or NVMe disk that does not answer the health question is reported as "Disk health could not be checked".
 - A job that fails on some runs and not others is reported each time it starts failing again.
-- Cron jobs are known from the cron log (`/var/log/cron`). A job that hangs is not noticed.
+- Cron jobs are known from the cron log (`/var/log/cron`). Which jobs there are is read from `crontab -l`, `/etc/crontab` and `/etc/cron.d`. A job that hangs is not noticed.
 - If the whole server, or its network, is down, nothing can be sent from it.
 - `zpool status` on a suspended pool can hang; the check gives up after 30 seconds and says it could not check.
 

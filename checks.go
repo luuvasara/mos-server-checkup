@@ -72,6 +72,9 @@ type smart struct {
 		Critical int   `json:"critical_warning"`
 		Media    int64 `json:"media_errors"`
 	} `json:"nvme_smart_health_information_log"`
+	Support *struct {
+		Available bool `json:"available"`
+	} `json:"smart_support"`
 }
 
 // The NVMe warning bits, without temperature (2): MOS reports temperatures itself.
@@ -88,6 +91,15 @@ func noSMART(a smart) bool {
 	})
 }
 
+// hasSMART says that the disk is one that should answer about its health. USB
+// sticks and virtual disks often cannot, and are not judged.
+func hasSMART(a smart, transport string) bool {
+	if a.Support != nil && !a.Support.Available {
+		return false
+	}
+	return transport == "sata" || transport == "sas" || transport == "nvme"
+}
+
 // openFailed says that smartctl could not open the disk. It ends with the same
 // status as for a sleeping one. An empty card reader has no medium to open.
 func openFailed(a smart) bool {
@@ -99,9 +111,9 @@ func openFailed(a smart) bool {
 }
 
 func disks(ctx context.Context) (Result, error) {
-	out, code, err := run(ctx, "lsblk", "-J", "-d", "-o", "NAME,TYPE,SERIAL,MODEL")
+	out, code, err := run(ctx, "lsblk", "-J", "-d", "-o", "NAME,TYPE,SERIAL,MODEL,TRAN")
 	var list struct {
-		Devices []struct{ Name, Type, Serial, Model string } `json:"blockdevices"`
+		Devices []struct{ Name, Type, Serial, Model, Tran string } `json:"blockdevices"`
 	}
 	if err == nil && code != 0 {
 		err = fmt.Errorf("lsblk failed with status %d", code)
@@ -147,6 +159,8 @@ func disks(ctx context.Context) (Result, error) {
 		if a.Status == nil && a.NVMe == nil {
 			if code&2 != 0 && openFailed(a) {
 				trouble = fmt.Errorf("%s: smartctl cannot open it", d.Name)
+			} else if code&4 != 0 && hasSMART(a, d.Tran) {
+				trouble = fmt.Errorf("%s: the drive did not answer smartctl's question about its health; see that the backup is current and run smartctl -a /dev/%s in a terminal", d.Name, d.Name)
 			}
 			continue
 		}

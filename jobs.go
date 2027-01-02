@@ -173,6 +173,47 @@ var alive = func(pid int) bool {
 	return err == nil
 }
 
+// addListed notes the commands of a crontab. users is 1 where a line names the
+// user before the command.
+func addListed(listed map[string]bool, tab string, users int) {
+	for _, line := range strings.Split(tab, "\n") {
+		f := strings.Fields(line)
+		skip := 5
+		if len(f) > 0 && strings.HasPrefix(f[0], "@") {
+			skip = 1
+		}
+		skip += users
+		if len(f) <= skip || strings.HasPrefix(f[0], "#") {
+			continue
+		}
+		rest := line
+		for _, w := range f[:skip] {
+			rest = strings.TrimPrefix(strings.TrimLeft(rest, " \t"), w)
+		}
+		listed[hash(asLogged(strings.TrimLeft(rest, " \t")))] = true
+	}
+}
+
+// addSystemJobs is false when a file is there and cannot be read: then no job can
+// be said to be gone.
+func addSystemJobs(listed map[string]bool) bool {
+	files := []string{"/etc/crontab"}
+	dir, err := os.ReadDir(onServer("/etc/cron.d"))
+	all := err == nil || errors.Is(err, fs.ErrNotExist)
+	for _, e := range dir {
+		files = append(files, "/etc/cron.d/"+e.Name())
+	}
+	for _, f := range files {
+		b, err := read(f)
+		if err != nil {
+			all = all && errors.Is(err, fs.ErrNotExist)
+			continue
+		}
+		addListed(listed, string(b), 1)
+	}
+	return all
+}
+
 func jobs(ctx context.Context, s *State) (Result, error) {
 	j := &s.Jobs
 	lines, err := j.readLog()
@@ -231,24 +272,12 @@ func jobs(ctx context.Context, s *State) (Result, error) {
 	// A job taken out of the crontab is forgotten.
 	tab, code, err := run(ctx, "crontab", "-l")
 	listed := map[string]bool{}
+	known := false
 	if err == nil && code == 0 {
-		for _, line := range strings.Split(string(tab), "\n") {
-			f := strings.Fields(line)
-			skip := 5
-			if len(f) > 0 && strings.HasPrefix(f[0], "@") {
-				skip = 1
-			}
-			if len(f) <= skip || strings.HasPrefix(f[0], "#") {
-				continue
-			}
-			rest := line
-			for _, w := range f[:skip] {
-				rest = strings.TrimPrefix(strings.TrimLeft(rest, " \t"), w)
-			}
-			listed[hash(asLogged(strings.TrimLeft(rest, " \t")))] = true
-		}
+		addListed(listed, string(tab), 0)
+		// /etc/crontab and /etc/cron.d, where plugins keep theirs, are not in crontab -l.
+		known = addSystemJobs(listed) && len(listed) > 0
 	}
-	known := len(listed) > 0
 	for h := range j.Job {
 		if known && !listed[h] {
 			delete(j.Job, h)
