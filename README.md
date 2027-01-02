@@ -4,6 +4,10 @@
 
 A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for NAS (network-attached storage) and homelab servers. It is health monitoring with alerts: failing disks (SMART, NVMe), degraded or missing ZFS and Btrfs pools, stopped or unhealthy Docker containers, failed cron jobs, stopped UPS monitoring, a boot stick or memory that is nearly full, and installed plugins that are known to be outdated, vulnerable or rogue. Messages go through MOS's own notifications, so any channel set up there works.
 
+## Why this plugin
+
+MOS 0.6.4 notifies about disk temperatures, rising SMART counts, a pool that fails to mount, pool use and the UPS. It does not for a stopped container, a failed cron job, a ZFS pool that is degraded with all its disks still there, or a drive that fails its own health test. Such a fault stays unnoticed until something depends on it, for example a nightly copy that has failed for weeks.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
   <img src="images/screenshot-1.png" alt="Server Checkup page: the count of findings, a failing disk and a stopped container, each with what to do">
