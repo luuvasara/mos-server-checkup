@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"io/fs"
 	"math/big"
 	"os"
@@ -55,7 +56,12 @@ func runCase(t *testing.T, r Rule, c Case) ([]Found, error) {
 		}
 		return []byte(out), 0, nil
 	}
-	return r.Find(context.Background())
+	found, err := r.Find(context.Background())
+	var stands absent
+	if errors.As(err, &stands) {
+		err = nil
+	}
+	return found, err
 }
 
 // Every rule says what it must, and every case holds: at least one that finds

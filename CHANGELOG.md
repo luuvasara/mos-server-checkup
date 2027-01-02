@@ -2,6 +2,7 @@
 
 ## 2027.102.1
 
+- A running virtual machine in which no guest agent answers is reported once, with what to install and how for Linux and Windows. One without a connection for an agent is shown on the page only, with the lines it needs.
 - A failed job from `/etc/cron.d` or `/etc/crontab`, where plugins keep their jobs, is reported. Before, it was forgotten as soon as root's own crontab had a line.
 - A SATA, SAS or NVMe disk that does not answer the health question is reported as "Disk health could not be checked", once, and "well again" when it answers.
 

@@ -74,6 +74,8 @@ Rules look at how the server is set up. They change nothing. Advice stays on the
 | A ZFS pool with no scrub for 90 days | advice |
 | The web page's certificate ends within 30 days (ended: error) | warning |
 | Virtual machines on autostart need more memory than there is | warning |
+| A running virtual machine in which no guest agent answers, three checks in a row (sent once) | advice |
+| A running virtual machine without a connection for a guest agent (only on the page) | advice |
 | The clock is not synchronised | warning |
 | A cron job names a program that is not there | warning |
 | [Scrub and Self-Test](https://github.com/luuvasara/mos-scrub-self-test), if installed, has an open finding (it sends its own notification) | advice |
@@ -86,6 +88,38 @@ Nothing is said in the first 30 minutes after a start, nor while a server is cho
 A rule is one file, `rule_<id>.go`: level, title, why, fix, link, source (needed for advice), the check, and its own
 test cases with at least one that finds and one that does not. Add one by a pull request. Advice has to hold for any
 server and name its source.
+
+### The guest agent of a virtual machine
+
+The [QEMU guest agent](https://wiki.libvirt.org/Qemu_guest_agent.html) is a small program inside a virtual machine that
+answers the server. With it, a shutdown is asked of the system itself instead of by the power button, and a snapshot can
+first have the files written out. It needs two things:
+
+1. **A connection in the definition of the virtual machine.** On the VM page choose Edit XML and put these lines before
+   `</devices>`:
+
+   ```xml
+   <channel type='unix'>
+     <target type='virtio' name='org.qemu.guest_agent.0'/>
+   </channel>
+   ```
+
+   Save, shut the virtual machine down and start it; a restart from inside is not enough. After changing the virtual
+   machine in its form, look whether the lines are still there.
+2. **The agent in the virtual machine:**
+
+| System | Install and start |
+| --- | --- |
+| Debian, Ubuntu | `sudo apt install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
+| Fedora, RHEL, Rocky, Alma | `sudo dnf install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
+| Arch | `sudo pacman -S qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
+| openSUSE | `sudo zypper install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
+| Windows | Attach the [VirtIO ISO](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md). In the Device Manager give "PCI Simple Communications Controller" the driver from the folder `vioserial`, then run `guest-agent\qemu-ga-x86_64.msi` |
+
+The finding goes away with the next check after the agent answers. Some systems have no agent; press Ignore there.
+Longer guide with pictures for Windows: [Proxmox wiki](https://pve.proxmox.com/wiki/Qemu-guest-agent). What is checked
+is whether something in the virtual machine holds the connection open; no command is sent to it. One that is off or
+paused is not judged.
 
 ## Installed plugins with a known problem
 

@@ -49,6 +49,7 @@ type Found struct {
 	Sources         []Ref // more than one source, each with its name
 	Link            string
 	Announce        bool // advice that is told once
+	Confirm         int  // checks in a row before it is shown, if not the level's own
 }
 
 // Case is a test input of a rule: files and program answers of a made-up server.
@@ -104,12 +105,26 @@ func guests(ctx context.Context) ([]string, error) {
 // errTooEarly: a rule cannot judge yet. Nothing new is reported, and what was told stays open.
 var errTooEarly = errors.New("too early to tell")
 
+// absent is not a failure: it says how each thing stands that has no finding now,
+// ex. a virtual machine that is off cannot be judged. One it does not name is gone.
+type absent map[string]Outcome
+
+func (absent) Error() string { return "not all of them can be judged now" }
+
 func (r Rule) check() aCheck {
 	return aCheck{r.ID, r.Title, true, func(ctx context.Context) (Result, error) {
 		found, err := r.Find(ctx)
 		result := Result{Absent: func(string) Outcome { return Well }}
 		var part *partly
+		var stands absent
 		switch {
+		case errors.As(err, &stands):
+			result.Absent, err = func(key string) Outcome {
+				if o, ok := stands[key]; ok {
+					return o
+				}
+				return Gone
+			}, nil
 		case errors.Is(err, errTooEarly):
 			result.Absent, err = func(string) Outcome { return Unknown }, nil
 		case errors.As(err, &part):
@@ -138,6 +153,7 @@ func (r Rule) check() aCheck {
 			if i.Level == levelError {
 				i.Rank = 2
 			}
+			i.Confirm = cmp.Or(f.Confirm, i.Confirm)
 			i.Why, i.Do, i.Link = cmp.Or(f.Why, i.Why), cmp.Or(f.Do, i.Do), cmp.Or(f.Link, i.Link)
 			i.Source, i.Rank, i.Announce = cmp.Or(f.Source, i.Source), cmp.Or(f.Rank, i.Rank), f.Announce
 			if i.Sources = f.Sources; len(i.Sources) > 0 {
