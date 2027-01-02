@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027.102.2
+
+- Two virtual machines whose names differ only in a space or another special character have a finding each. Before, they shared one, so the second could go unreported.
+
 ## 2027.102.1
 
 - A running virtual machine in which no guest agent answers is reported once, with what to install and how for Linux and Windows. One without a connection for an agent is shown on the page only. Every package and the VirtIO ISO is linked.

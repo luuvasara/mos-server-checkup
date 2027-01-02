@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"hash/crc32"
 	"strings"
 )
 
@@ -72,7 +73,8 @@ func findAgents(ctx context.Context) ([]Found, error) {
 	known := absent{}
 	var found []Found
 	for _, vm := range all {
-		key := "vm_agent:" + clean(vm)
+		id := vmID(vm)
+		key := "vm_agent:" + id
 		known[key] = Unknown
 		if !up[vm] {
 			continue
@@ -98,7 +100,7 @@ func findAgents(ctx context.Context) ([]Found, error) {
 		}
 		switch {
 		case !channel:
-			found = append(found, Found{ID: vm, Title: "Virtual machine " + vm + ": no connection for a guest agent",
+			found = append(found, Found{ID: id, Title: "Virtual machine " + vm + ": no connection for a guest agent",
 				What: "The virtual machine " + vm + " has no connection for a guest agent, so one installed in it cannot be reached.",
 				Do: "On the VM page choose Edit VM, turn on Guest agent and save, then shut the virtual machine down and start it. " +
 					"Is there no such switch, the README says what to do. After that install the agent in it. " + installAgent,
@@ -106,12 +108,22 @@ func findAgents(ctx context.Context) ([]Found, error) {
 		case state == "connected":
 			known[key] = Well
 		case state == "disconnected":
-			found = append(found, Found{ID: vm, Title: "Virtual machine " + vm + ": no guest agent answers",
+			found = append(found, Found{ID: id, Title: "Virtual machine " + vm + ": no guest agent answers",
 				What: "No guest agent is connected in the virtual machine " + vm + ".", Sources: agentSources,
 				Announce: true, Confirm: 3})
 		}
 	}
 	return found, known
+}
+
+// vmID tells apart virtual machines whose names differ only in characters a key
+// leaves out, ex. "a b" and "a/b".
+func vmID(name string) string {
+	id := clean(name)
+	if id == name {
+		return id
+	}
+	return fmt.Sprintf("%s-%08x", id, crc32.ChecksumIEEE([]byte(name)))
 }
 
 var agentSources = []Ref{
