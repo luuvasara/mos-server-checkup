@@ -95,31 +95,35 @@ The [QEMU guest agent](https://wiki.libvirt.org/Qemu_guest_agent.html) is a smal
 answers the server. With it, a shutdown is asked of the system itself instead of by the power button, and a snapshot can
 first have the files written out. It needs two things:
 
-1. **A connection in the definition of the virtual machine.** On the VM page choose Edit XML and put these lines before
-   `</devices>`:
-
-   ```xml
-   <channel type='unix'>
-     <target type='virtio' name='org.qemu.guest_agent.0'/>
-   </channel>
-   ```
-
-   Save, shut the virtual machine down and start it; a restart from inside is not enough. After changing the virtual
-   machine in its form, look whether the lines are still there.
+1. **A connection to the virtual machine.** On the VM page choose Edit VM, turn on Guest agent and save. Then shut the
+   virtual machine down and start it; a restart from inside is not enough. Is there no such switch in your version of
+   MOS, see [below](#without-the-switch).
 2. **The agent in the virtual machine:**
 
 | System | Install and start |
 | --- | --- |
-| Debian, Ubuntu | `sudo apt install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
-| Fedora, RHEL, Rocky, Alma | `sudo dnf install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
-| Arch | `sudo pacman -S qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
-| openSUSE | `sudo zypper install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
-| Windows | Attach the [VirtIO ISO](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md). In the Device Manager give "PCI Simple Communications Controller" the driver from the folder `vioserial`, then run `guest-agent\qemu-ga-x86_64.msi` |
+| [Debian](https://packages.debian.org/stable/qemu-guest-agent), [Ubuntu](https://packages.ubuntu.com/search?keywords=qemu-guest-agent&searchon=names) | `sudo apt install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
+| [Fedora](https://packages.fedoraproject.org/pkgs/qemu/qemu-guest-agent/), RHEL, Rocky, Alma | `sudo dnf install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
+| [Arch](https://archlinux.org/packages/extra/x86_64/qemu-guest-agent/) | `sudo pacman -S qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
+| [openSUSE](https://doc.opensuse.org/documentation/leap/virtualization/html/book-virtualization/cha-qemu-ga.html) | `sudo zypper install qemu-guest-agent`, then `sudo systemctl start qemu-guest-agent` |
+| Windows | Attach the [VirtIO ISO](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md): download it in MOS under Settings, VM service, then choose it in Edit VM under VirtIO drivers. In the Device Manager give "PCI Simple Communications Controller" the [driver](https://pve.proxmox.com/wiki/Windows_VirtIO_Drivers) from the folder `vioserial`, then run `guest-agent\qemu-ga-x86_64.msi` |
 
 The finding goes away with the next check after the agent answers. Some systems have no agent; press Ignore there.
 Longer guide with pictures for Windows: [Proxmox wiki](https://pve.proxmox.com/wiki/Qemu-guest-agent). What is checked
 is whether something in the virtual machine holds the connection open; no command is sent to it. One that is off or
 paused is not judged.
+
+#### Without the switch
+
+The connection is then added by hand: choose Edit XML on the VM page, put these lines before `</devices>` and save.
+
+```xml
+<channel type='unix'>
+  <target type='virtio' name='org.qemu.guest_agent.0'/>
+</channel>
+```
+
+After changing the virtual machine in its form, look whether the lines are still there.
 
 ## Installed plugins with a known problem
 

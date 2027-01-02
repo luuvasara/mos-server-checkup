@@ -66,7 +66,7 @@ func TestAgentMessageIsNotCut(t *testing.T) {
 			if err == nil {
 				err = json.Unmarshal(b, &m)
 			}
-			if err != nil || len(b) > 1024 || !strings.Contains(m.Message, "README of Server Checkup.") {
+			if err != nil || len(b) > 1024 || !strings.Contains(m.Message, agentGuide+" ") {
 				t.Errorf("%d bytes, %v: %s", len(b), err, b)
 			}
 		}

@@ -13,10 +13,9 @@ const agentChannel = "org.qemu.guest_agent.0"
 
 const agentGuide = "https://github.com/luuvasara/mos-server-checkup#the-guest-agent-of-a-virtual-machine"
 
-const installAgent = "Debian, Ubuntu: sudo apt install qemu-guest-agent, then sudo systemctl start qemu-guest-agent. " +
-	"Fedora, RHEL: the same with dnf. " +
-	`Windows: attach the VirtIO ISO and run guest-agent\qemu-ga-x86_64.msi from it. ` +
-	"Other systems and each step: the README of Server Checkup."
+const installAgent = "Debian, Ubuntu: sudo apt install qemu-guest-agent. Fedora, RHEL: sudo dnf install qemu-guest-agent. " +
+	`Windows: guest-agent\qemu-ga-x86_64.msi on the VirtIO ISO (Settings, VM service). ` +
+	"Each step: " + agentGuide
 
 func init() {
 	register(Rule{
@@ -101,8 +100,8 @@ func findAgents(ctx context.Context) ([]Found, error) {
 		case !channel:
 			found = append(found, Found{ID: vm, Title: "Virtual machine " + vm + ": no connection for a guest agent",
 				What: "The virtual machine " + vm + " has no connection for a guest agent, so one installed in it cannot be reached.",
-				Do: "On the VM page choose Edit XML, put <channel type='unix'><target type='virtio' name='" + agentChannel + "'/></channel> on a line before </devices>, save, " +
-					"then shut the virtual machine down and start it. After that install the agent in it. " + installAgent,
+				Do: "On the VM page choose Edit VM, turn on Guest agent and save, then shut the virtual machine down and start it. " +
+					"Is there no such switch, the README says what to do. After that install the agent in it. " + installAgent,
 				Sources: agentSources, Confirm: 3})
 		case state == "connected":
 			known[key] = Well
@@ -115,4 +114,12 @@ func findAgents(ctx context.Context) ([]Found, error) {
 	return found, known
 }
 
-var agentSources = []Ref{{Name: "libvirt", URL: "https://wiki.libvirt.org/Qemu_guest_agent.html"}, {Name: "README with every step", URL: agentGuide}}
+var agentSources = []Ref{
+	{Name: "every step", URL: agentGuide},
+	{Name: "VirtIO ISO", URL: "https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md"},
+	{Name: "Windows, with pictures", URL: "https://pve.proxmox.com/wiki/Qemu-guest-agent#Windows"},
+	{Name: "Debian package", URL: "https://packages.debian.org/stable/qemu-guest-agent"},
+	{Name: "Ubuntu package", URL: "https://packages.ubuntu.com/search?keywords=qemu-guest-agent&searchon=names"},
+	{Name: "Fedora package", URL: "https://packages.fedoraproject.org/pkgs/qemu/qemu-guest-agent/"},
+	{Name: "libvirt", URL: "https://wiki.libvirt.org/Qemu_guest_agent.html"},
+}
