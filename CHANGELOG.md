@@ -2,6 +2,7 @@
 
 ## 2027.102.2
 
+- A virtual machine without an answering guest agent is reported once and stays on the page. In 2027.102.1 it was missing from the page and its notification came again at every check.
 - Two virtual machines whose names differ only in a space or another special character have a finding each. Before, they shared one, so the second could go unreported.
 
 ## 2027.102.1

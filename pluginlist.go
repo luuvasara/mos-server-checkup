@@ -342,7 +342,8 @@ func dropOff(set Settings, items map[string]*Item) (removed []string) {
 		on[src.Label] = set.on(src)
 	}
 	for key, i := range items {
-		if len(i.Sources) > 0 && !slices.ContainsFunc(i.Sources, func(r Ref) bool { return on[r.Name] }) {
+		// Other findings name sources too, ex. guides; only these come from a list.
+		if i.check() == "plugin_list" && len(i.Sources) > 0 && !slices.ContainsFunc(i.Sources, func(r Ref) bool { return on[r.Name] }) {
 			delete(items, key)
 			removed = append(removed, key)
 		}
