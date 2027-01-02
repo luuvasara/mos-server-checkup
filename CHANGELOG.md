@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.102.1
 
 - A failed job from `/etc/cron.d` or `/etc/crontab`, where plugins keep their jobs, is reported. Before, it was forgotten as soon as root's own crontab had a line.
 - A SATA, SAS or NVMe disk that does not answer the health question is reported as "Disk health could not be checked", once, and "well again" when it answers.
